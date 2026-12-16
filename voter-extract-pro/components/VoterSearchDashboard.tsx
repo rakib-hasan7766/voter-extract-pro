@@ -1284,7 +1284,7 @@ export default function VoterSearchDashboard({
               <div>
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 mb-1">
                   <HeartHandshake className="h-4 w-4" />
-                  <span>ভিজ্যুয়াল ফ্যামিলি ট্রি (বংশলতিকা)</span>
+                  <span>ভিজ্যুয়াল ফ্যামিলি ট্রি (বংশতালিকা)</span>
                 </div>
                 <h3 className="text-base sm:text-lg font-extrabold leading-snug">
                   {selectedFamilyRoot.name} এর পরিবার

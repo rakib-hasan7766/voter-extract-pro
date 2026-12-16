@@ -1377,22 +1377,34 @@ export default function VoterSearchDashboard({
                           </p>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(v, keyStr)}
-                          className={`shrink-0 inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
-                            isNodeCopied
-                              ? "border-emerald-700 bg-emerald-700 text-white"
-                              : "border-slate-200 bg-white text-slate-700 hover:bg-emerald-600 hover:text-white"
-                          }`}
-                        >
-                          {isNodeCopied ? (
-                            <Check className="h-3 w-3" />
-                          ) : (
-                            <Copy className="h-3 w-3" />
-                          )}
-                          <span>কপি</span>
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setPrintVoter(v)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-white px-2 py-1.5 text-[11px] font-bold text-teal-800 hover:border-teal-400 hover:bg-teal-600 hover:text-white transition cursor-pointer"
+                            title="Custom ও Share Mini Print"
+                          >
+                            <Printer className="h-3 w-3" />
+                            <span>প্রিন্ট</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(v, keyStr)}
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                              isNodeCopied
+                                ? "border-emerald-700 bg-emerald-700 text-white"
+                                : "border-slate-200 bg-white text-slate-700 hover:bg-emerald-600 hover:text-white"
+                            }`}
+                          >
+                            {isNodeCopied ? (
+                              <Check className="h-3 w-3" />
+                            ) : (
+                              <Copy className="h-3 w-3" />
+                            )}
+                            <span>কপি</span>
+                          </button>
+                        </div>
                       </div>
 
                       <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5">

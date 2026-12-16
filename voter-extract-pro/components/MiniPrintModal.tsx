@@ -11,6 +11,7 @@ import {
   Sparkles,
   MessageSquarePlus,
   UserCheck,
+  Maximize2,
 } from "lucide-react";
 import { VoterWithSource } from "@/app/page";
 
@@ -36,6 +37,7 @@ const CUSTOM_BANNER_STORAGE_KEY = "voter_mini_print_custom_banner_v1";
 const CUSTOM_BANNER_ENABLED_KEY = "voter_mini_print_custom_banner_enabled_v1";
 const CANDIDATE_ROLE_STORAGE_KEY = "voter_mini_print_candidate_role_v1";
 const CANDIDATE_NAME_STORAGE_KEY = "voter_mini_print_candidate_name_v1";
+const SLIP_SCALE_STORAGE_KEY = "voter_mini_print_slip_scale_v1";
 
 const ROLE_OPTIONS: { id: CandidateRole; label: string; bnTitle: string }[] = [
   { id: "member", label: "মেম্বার", bnTitle: "মেম্বার" },
@@ -48,6 +50,8 @@ export default function MiniPrintModal({
   onClose,
 }: MiniPrintModalProps) {
   const [paperWidth, setPaperWidth] = useState<PaperWidth>("58mm");
+  const [slipScale, setSlipScale] = useState<number>(1);
+  const [isTwoByOneLayout, setIsTwoByOneLayout] = useState<boolean>(false);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
   const [watermarkUrl, setWatermarkUrl] = useState<string | null>(null);
   const [watermarkOpacity, setWatermarkOpacity] = useState<number>(0.14);
@@ -83,6 +87,14 @@ export default function MiniPrintModal({
       }
     }
 
+    const savedScale = window.localStorage.getItem(SLIP_SCALE_STORAGE_KEY);
+    if (savedScale !== null) {
+      const parsedScale = Number(savedScale);
+      if (!Number.isNaN(parsedScale) && parsedScale >= 0.75 && parsedScale <= 1.4) {
+        setSlipScale(parsedScale);
+      }
+    }
+
     const savedRole = window.localStorage.getItem(CANDIDATE_ROLE_STORAGE_KEY);
     if (savedRole === "member" || savedRole === "chairman" || savedRole === "mp") {
       setCandidateRole(savedRole);
@@ -103,6 +115,15 @@ export default function MiniPrintModal({
       setIsBannerEnabled(savedEnabled === "true");
     }
   }, []);
+
+  const handleScaleChange = (value: number) => {
+    setSlipScale(value);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(SLIP_SCALE_STORAGE_KEY, String(value));
+      } catch {}
+    }
+  };
 
   const handleSelectRole = (role: CandidateRole) => {
     setCandidateRole(role);
@@ -234,13 +255,15 @@ export default function MiniPrintModal({
     return lines;
   }, [fields, voter]);
 
+  const effectiveScale = isTwoByOneLayout ? Math.max(0.8, slipScale) : slipScale;
+
   const buildPlainSlipText = () => {
-    const nameLine = `নাম: ${voter.name || "-"}`;
-    const bodyLines = slipLines.map((item) => `${item.label}: ${item.value}`);
-    const parts = [nameLine, ...bodyLines];
+    const parts: string[] = [];
     if (activeCandidateLine) {
       parts.push(activeCandidateLine);
     }
+    parts.push(`নাম: ${voter.name || "-"}`);
+    slipLines.forEach((item) => parts.push(`${item.label}: ${item.value}`));
     if (activeBanner) {
       parts.push(activeBanner);
     }
@@ -261,13 +284,26 @@ export default function MiniPrintModal({
   const buildSlipImageBlob = async (): Promise<Blob | null> => {
     if (typeof document === "undefined") return null;
 
-    const canvasWidth = paperWidth === "58mm" ? 384 : 576;
-    const padding = 24;
+    const baseWidth = isTwoByOneLayout
+      ? paperWidth === "58mm"
+        ? 512
+        : 640
+      : paperWidth === "58mm"
+      ? 384
+      : 576;
+    const canvasWidth = Math.round(baseWidth * effectiveScale);
+    const padding = Math.max(14, Math.round(22 * effectiveScale));
     const contentWidth = canvasWidth - padding * 2;
 
     const tempCanvas = document.createElement("canvas");
     const tempCtx = tempCanvas.getContext("2d");
     if (!tempCtx) return null;
+
+    const nameFontSize = Math.max(16, Math.round(24 * effectiveScale));
+    const topBadgeFontSize = Math.max(12, Math.round(16 * effectiveScale));
+    const rowFontSize = Math.max(13, Math.round(19 * effectiveScale));
+    const bannerFontSize = Math.max(14, Math.round(20 * effectiveScale));
+    const footerFontSize = Math.max(11, Math.round(14 * effectiveScale));
 
     const wrapLines = (text: string, font: string, maxW: number): string[] => {
       tempCtx.font = font;
@@ -288,26 +324,42 @@ export default function MiniPrintModal({
     };
 
     const nameText = voter.name || "নাম নেই";
-    const wrappedName = wrapLines(nameText, "bold 28px sans-serif", contentWidth);
+    const nameColWidth = activeCandidateLine
+      ? Math.max(contentWidth * 0.54, contentWidth - Math.min(contentWidth * 0.42, 220))
+      : contentWidth;
+    const badgeColWidth = activeCandidateLine ? contentWidth - nameColWidth - 10 : 0;
+
+    const wrappedName = wrapLines(nameText, `bold ${nameFontSize}px sans-serif`, nameColWidth);
+    const wrappedBadge = activeCandidateLine
+      ? wrapLines(activeCandidateLine, `bold ${topBadgeFontSize}px sans-serif`, badgeColWidth)
+      : [];
 
     const wrappedRows = slipLines.map((item) => ({
-      lines: wrapLines(`${item.label}: ${item.value}`, "20px sans-serif", contentWidth),
+      lines: wrapLines(
+        `${item.label}: ${item.value}`,
+        `${rowFontSize}px sans-serif`,
+        contentWidth
+      ),
     }));
 
-    const wrappedCandidate = activeCandidateLine
-      ? wrapLines(activeCandidateLine, "bold 20px sans-serif", contentWidth)
-      : [];
-
     const wrappedBanner = activeBanner
-      ? wrapLines(activeBanner, "bold 21px sans-serif", contentWidth)
+      ? wrapLines(activeBanner, `bold ${bannerFontSize}px sans-serif`, contentWidth)
       : [];
 
-    const nameSectionHeight = wrappedName.length * 36 + 16;
-    const rowsHeight = wrappedRows.reduce((sum, r) => sum + r.lines.length * 28 + 8, 0);
-    const middleBandHeight = Math.max(120, rowsHeight + 24);
-    const footerBoxLines = [...wrappedCandidate, ...wrappedBanner];
-    const footerBoxHeight = footerBoxLines.length > 0 ? footerBoxLines.length * 29 + 22 : 0;
-    const totalHeight = padding * 2 + nameSectionHeight + middleBandHeight + footerBoxHeight + 54;
+    const topHeight =
+      Math.max(wrappedName.length * (nameFontSize + 8), wrappedBadge.length * (topBadgeFontSize + 6)) +
+      Math.round(12 * effectiveScale);
+    const rowsHeight = wrappedRows.reduce(
+      (sum, r) => sum + r.lines.length * (rowFontSize + 7) + Math.round(6 * effectiveScale),
+      0
+    );
+    const middleBandHeight = Math.max(Math.round(96 * effectiveScale), rowsHeight + Math.round(18 * effectiveScale));
+    const bannerHeight =
+      wrappedBanner.length > 0
+        ? wrappedBanner.length * (bannerFontSize + 8) + Math.round(18 * effectiveScale)
+        : 0;
+    const totalHeight =
+      padding * 2 + topHeight + middleBandHeight + bannerHeight + Math.round(44 * effectiveScale);
 
     const canvas = document.createElement("canvas");
     canvas.width = canvasWidth;
@@ -321,13 +373,23 @@ export default function MiniPrintModal({
     let y = padding;
     ctx.fillStyle = "#000000";
     ctx.textAlign = "left";
-    ctx.font = "bold 28px sans-serif";
+    ctx.font = `bold ${nameFontSize}px sans-serif`;
     for (const line of wrappedName) {
-      ctx.fillText(line, padding, y + 24);
-      y += 36;
+      ctx.fillText(line, padding, y + nameFontSize);
+      y += nameFontSize + 8;
     }
 
-    y += 8;
+    if (wrappedBadge.length > 0) {
+      let by = padding;
+      ctx.textAlign = "right";
+      ctx.font = `bold ${topBadgeFontSize}px sans-serif`;
+      for (const bLine of wrappedBadge) {
+        ctx.fillText(bLine, canvasWidth - padding, by + topBadgeFontSize);
+        by += topBadgeFontSize + 6;
+      }
+    }
+
+    y = padding + topHeight;
     const topDashY = y;
     ctx.beginPath();
     ctx.setLineDash([6, 4]);
@@ -336,14 +398,14 @@ export default function MiniPrintModal({
     ctx.stroke();
     ctx.setLineDash([]);
 
-    const middleStartY = topDashY + 12;
+    const middleStartY = topDashY + Math.round(8 * effectiveScale);
     const middleEndY = middleStartY + middleBandHeight;
 
     if (watermarkUrl) {
       const logoImg = await loadImageElement(watermarkUrl);
       if (logoImg) {
-        const maxLogoW = contentWidth * 0.58;
-        const maxLogoH = Math.max(70, middleBandHeight * 0.78);
+        const maxLogoW = contentWidth * 0.56;
+        const maxLogoH = Math.max(Math.round(56 * effectiveScale), middleBandHeight * 0.78);
         const ratio = Math.min(maxLogoW / logoImg.width, maxLogoH / logoImg.height);
         const drawW = logoImg.width * ratio;
         const drawH = logoImg.height * ratio;
@@ -357,16 +419,16 @@ export default function MiniPrintModal({
       }
     }
 
-    let rowY = middleStartY + 4;
+    let rowY = middleStartY + Math.round(4 * effectiveScale);
     ctx.fillStyle = "#000000";
     ctx.textAlign = "left";
-    ctx.font = "20px sans-serif";
+    ctx.font = `${rowFontSize}px sans-serif`;
     for (const row of wrappedRows) {
       for (const line of row.lines) {
-        ctx.fillText(line, padding, rowY + 18);
-        rowY += 28;
+        ctx.fillText(line, padding, rowY + rowFontSize * 0.85);
+        rowY += rowFontSize + 7;
       }
-      rowY += 8;
+      rowY += Math.round(6 * effectiveScale);
     }
 
     y = middleEndY;
@@ -377,24 +439,17 @@ export default function MiniPrintModal({
     ctx.stroke();
     ctx.setLineDash([]);
 
-    if (footerBoxLines.length > 0) {
-      y += 24;
+    if (wrappedBanner.length > 0) {
+      y += bannerFontSize + Math.round(6 * effectiveScale);
       ctx.textAlign = "center";
+      ctx.font = `bold ${bannerFontSize}px sans-serif`;
       ctx.fillStyle = "#000000";
-
-      for (const line of wrappedCandidate) {
-        ctx.font = "bold 20px sans-serif";
-        ctx.fillText(line, canvasWidth / 2, y);
-        y += 28;
-      }
-
       for (const line of wrappedBanner) {
-        ctx.font = "bold 21px sans-serif";
         ctx.fillText(line, canvasWidth / 2, y);
-        y += 30;
+        y += bannerFontSize + 8;
       }
 
-      y += 2;
+      y += Math.round(4 * effectiveScale);
       ctx.beginPath();
       ctx.setLineDash([6, 4]);
       ctx.moveTo(padding, y);
@@ -403,9 +458,9 @@ export default function MiniPrintModal({
       ctx.setLineDash([]);
     }
 
-    y += 24;
+    y += footerFontSize + Math.round(8 * effectiveScale);
     ctx.textAlign = "center";
-    ctx.font = "15px sans-serif";
+    ctx.font = `${footerFontSize}px sans-serif`;
     ctx.fillStyle = "#334155";
     ctx.fillText("Developed by Rakib Hasan", canvasWidth / 2, y);
 
@@ -415,7 +470,16 @@ export default function MiniPrintModal({
   };
 
   const handleCustomPrint = () => {
-    const printWidthCss = paperWidth === "58mm" ? "54mm" : "76mm";
+    const baseMm = isTwoByOneLayout
+      ? paperWidth === "58mm"
+        ? 76
+        : 96
+      : paperWidth === "58mm"
+      ? 54
+      : 76;
+    const printWidthMm = (baseMm * effectiveScale).toFixed(1);
+    const fontScale = effectiveScale;
+
     const watermarkBlock = watermarkUrl
       ? `
         <img
@@ -436,27 +500,18 @@ export default function MiniPrintModal({
       `
       : "";
 
-    const extraLinesHtml = [
-      activeCandidateLine
-        ? `<div style="font-size: 12px; font-weight: 800; margin-bottom: 2px;">${activeCandidateLine}</div>`
-        : "",
-      activeBanner
-        ? `<div style="font-size: 12px; font-weight: 800; margin-top: 2px;">${activeBanner}</div>`
-        : "",
-    ]
-      .filter(Boolean)
-      .join("");
-
-    const extraBoxBlock = extraLinesHtml
+    const bannerBlock = activeBanner
       ? `
         <div style="
-          margin-top: 6px;
-          padding: 5px 4px;
+          margin-top: ${Math.round(6 * fontScale)}px;
+          padding: ${Math.round(5 * fontScale)}px ${Math.round(4 * fontScale)}px;
           border-bottom: 1px dashed #000;
           text-align: center;
+          font-size: ${(12 * fontScale).toFixed(1)}px;
+          font-weight: 800;
           line-height: 1.35;
         ">
-          ${extraLinesHtml}
+          ${activeBanner}
         </div>
       `
       : "";
@@ -469,13 +524,13 @@ export default function MiniPrintModal({
         <title>Voter Slip</title>
         <style>
           @page {
-            size: ${paperWidth} auto;
+            size: auto;
             margin: 2mm;
           }
           body {
             position: relative;
             font-family: "Noto Sans Bengali", "Hind Siliguri", Arial, sans-serif;
-            width: ${printWidthCss};
+            width: ${printWidthMm}mm;
             margin: 0 auto;
             padding: 2mm 0;
             color: #000000;
@@ -485,17 +540,33 @@ export default function MiniPrintModal({
             position: relative;
             z-index: 1;
           }
-          .voter-name {
-            font-size: 16px;
-            font-weight: 900;
-            margin-bottom: 6px;
-            padding-bottom: 5px;
+          .top-header {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 6px;
+            margin-bottom: ${Math.round(6 * fontScale)}px;
+            padding-bottom: ${Math.round(5 * fontScale)}px;
             border-bottom: 1px dashed #000;
-            line-height: 1.3;
+          }
+          .voter-name {
+            font-size: ${(15 * fontScale).toFixed(1)}px;
+            font-weight: 900;
+            line-height: 1.25;
+            word-break: break-word;
+            flex: 1;
+          }
+          .top-role {
+            font-size: ${(10.5 * fontScale).toFixed(1)}px;
+            font-weight: 800;
+            line-height: 1.25;
+            text-align: right;
+            max-width: 46%;
+            word-break: break-word;
           }
           .middle-zone {
             position: relative;
-            min-height: 34mm;
+            min-height: ${(32 * fontScale).toFixed(1)}mm;
             padding: 4px 0 6px;
             border-bottom: 1px dashed #000;
           }
@@ -504,26 +575,29 @@ export default function MiniPrintModal({
             z-index: 1;
           }
           .row {
-            font-size: 12px;
-            line-height: 1.45;
-            margin-bottom: 4px;
+            font-size: ${(11.5 * fontScale).toFixed(1)}px;
+            line-height: 1.42;
+            margin-bottom: ${Math.round(3.5 * fontScale)}px;
             word-break: break-word;
           }
           .label {
             font-weight: 700;
           }
           .slip-footer {
-            margin-top: 8px;
+            margin-top: ${Math.round(7 * fontScale)}px;
             padding-top: 4px;
             text-align: center;
-            font-size: 10px;
+            font-size: ${(9.5 * fontScale).toFixed(1)}px;
             color: #334155;
           }
         </style>
       </head>
       <body>
         <div class="slip-content">
-          <div class="voter-name">${voter.name || "নাম নেই"}</div>
+          <div class="top-header">
+            <div class="voter-name">${voter.name || "নাম নেই"}</div>
+            ${activeCandidateLine ? `<div class="top-role">${activeCandidateLine}</div>` : ""}
+          </div>
           <div class="middle-zone">
             ${watermarkBlock}
             <div class="middle-rows">
@@ -535,7 +609,7 @@ export default function MiniPrintModal({
                 .join("")}
             </div>
           </div>
-          ${extraBoxBlock}
+          ${bannerBlock}
           <div class="slip-footer">Developed by Rakib Hasan</div>
         </div>
         <script>
@@ -547,7 +621,7 @@ export default function MiniPrintModal({
       </html>
     `;
 
-    const printWindow = window.open("", "_blank", "width=360,height=600");
+    const printWindow = window.open("", "_blank", "width=420,height=640");
     if (!printWindow) {
       window.print();
       return;
@@ -607,6 +681,15 @@ export default function MiniPrintModal({
     { key: "address", label: "ঠিকানা" },
   ];
 
+  const previewBaseWidthPx = isTwoByOneLayout
+    ? paperWidth === "58mm"
+      ? 260
+      : 310
+    : paperWidth === "58mm"
+    ? 215
+    : 275;
+  const previewWidthPx = Math.round(previewBaseWidthPx * effectiveScale);
+
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-3 sm:p-4">
       <div className="w-full max-w-md rounded-3xl border border-emerald-200/90 bg-gradient-to-b from-white to-emerald-50/30 p-5 sm:p-6 shadow-2xl max-h-[92vh] overflow-y-auto">
@@ -626,12 +709,27 @@ export default function MiniPrintModal({
           </button>
         </div>
 
-        {/* পেপার সাইজ নির্বাচন */}
-        <div className="mb-4">
-          <p className="text-xs font-extrabold text-slate-700 mb-2">
-            মিনি প্রিন্টার পেপার সাইজ:
-          </p>
-          <div className="grid grid-cols-2 gap-2">
+        {/* পেপার সাইজ ও 2x1 স্কেল কন্ট্রোল */}
+        <div className="mb-4 rounded-2xl border border-emerald-200/80 bg-emerald-50/45 p-3">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <p className="text-xs font-extrabold text-slate-800">
+              মিনি প্রিন্টার পেপার ও সাইজ:
+            </p>
+            <button
+              type="button"
+              onClick={() => setIsTwoByOneLayout((prev) => !prev)}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-extrabold border transition cursor-pointer ${
+                isTwoByOneLayout
+                  ? "bg-emerald-900 text-amber-300 border-emerald-900"
+                  : "bg-white text-slate-700 border-emerald-200 hover:bg-emerald-50"
+              }`}
+            >
+              <Maximize2 className="h-3 w-3" />
+              <span>2×1 সাইজ</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 mb-3">
             {(["58mm", "80mm"] as PaperWidth[]).map((width) => {
               const active = paperWidth === width;
               return (
@@ -649,6 +747,24 @@ export default function MiniPrintModal({
                 </button>
               );
             })}
+          </div>
+
+          <div className="flex items-center justify-between gap-2.5 pt-2 border-t border-emerald-200/70">
+            <span className="text-[11px] font-bold text-slate-700 shrink-0">
+              সাইজ ছোট/বড় (Auto Text):
+            </span>
+            <input
+              type="range"
+              min={0.75}
+              max={1.35}
+              step={0.05}
+              value={slipScale}
+              onChange={(e) => handleScaleChange(Number(e.target.value))}
+              className="w-28 accent-emerald-700 cursor-pointer"
+            />
+            <span className="text-[11px] font-mono font-extrabold text-emerald-900 w-10 text-right shrink-0">
+              {Math.round(effectiveScale * 100)}%
+            </span>
           </div>
         </div>
 
@@ -823,17 +939,32 @@ export default function MiniPrintModal({
         </div>
 
         {/* লাইভ মিনি স্লিপ প্রিভিউ */}
-        <div className="mb-4 rounded-2xl border border-emerald-200/80 bg-slate-100/80 p-3.5 flex justify-center">
+        <div className="mb-4 rounded-2xl border border-emerald-200/80 bg-slate-100/80 p-3.5 flex justify-center overflow-x-auto">
           <div
-            className={`bg-white text-black border border-slate-300 rounded-xl p-3.5 shadow-sm ${
-              paperWidth === "58mm" ? "w-[215px]" : "w-[275px]"
-            }`}
+            style={{ width: `${previewWidthPx}px` }}
+            className="shrink-0 bg-white text-black border border-slate-300 rounded-xl p-3.5 shadow-sm transition-all"
           >
-            <p className="text-sm font-black leading-snug pb-1.5 border-b border-dashed border-slate-400">
-              {voter.name || "নাম নেই"}
-            </p>
+            <div className="flex items-start justify-between gap-2 pb-1.5 border-b border-dashed border-slate-400">
+              <p
+                style={{ fontSize: `${Math.max(11, Math.round(14 * effectiveScale))}px` }}
+                className="font-black leading-snug break-words flex-1"
+              >
+                {voter.name || "নাম নেই"}
+              </p>
+              {activeCandidateLine && (
+                <p
+                  style={{ fontSize: `${Math.max(9.5, Math.round(10.5 * effectiveScale))}px` }}
+                  className="font-extrabold leading-tight text-right max-w-[46%] break-words shrink-0"
+                >
+                  {activeCandidateLine}
+                </p>
+              )}
+            </div>
 
-            <div className="relative min-h-[108px] py-2 border-b border-dashed border-slate-400 overflow-hidden">
+            <div
+              style={{ minHeight: `${Math.round(102 * effectiveScale)}px` }}
+              className="relative py-2 border-b border-dashed border-slate-400 overflow-hidden"
+            >
               {watermarkUrl && (
                 <img
                   src={watermarkUrl}
@@ -843,7 +974,10 @@ export default function MiniPrintModal({
                 />
               )}
 
-              <div className="relative z-10 space-y-1 text-xs leading-snug">
+              <div
+                style={{ fontSize: `${Math.max(10, Math.round(12 * effectiveScale))}px` }}
+                className="relative z-10 space-y-1 leading-snug"
+              >
                 {slipLines.map((item) => (
                   <p key={item.label}>
                     <span className="font-bold">{item.label}:</span> {item.value}
@@ -852,18 +986,19 @@ export default function MiniPrintModal({
               </div>
             </div>
 
-            {(activeCandidateLine || activeBanner) && (
-              <div className="py-1.5 px-1 border-b border-dashed border-slate-400 text-center leading-snug text-black space-y-0.5">
-                {activeCandidateLine && (
-                  <p className="text-[11px] font-extrabold">{activeCandidateLine}</p>
-                )}
-                {activeBanner && (
-                  <p className="text-xs font-extrabold">{activeBanner}</p>
-                )}
-              </div>
+            {activeBanner && (
+              <p
+                style={{ fontSize: `${Math.max(10, Math.round(12 * effectiveScale))}px` }}
+                className="py-1.5 px-1 border-b border-dashed border-slate-400 text-center font-extrabold leading-snug text-black"
+              >
+                {activeBanner}
+              </p>
             )}
 
-            <p className="mt-2 text-center text-[10px] text-slate-600">
+            <p
+              style={{ fontSize: `${Math.max(8.5, Math.round(10 * effectiveScale))}px` }}
+              className="mt-2 text-center text-slate-600"
+            >
               Developed by Rakib Hasan
             </p>
           </div>

@@ -27,10 +27,12 @@ import {
   MicOff,
   Star,
   HeartHandshake,
+  Printer,
 } from "lucide-react";
 import { ProcessingStatus } from "@/types/voter";
 import { VoterWithSource } from "@/app/page";
 import { AreaWorkspace } from "@/lib/voterStorage";
+import MiniPrintModal from "@/components/MiniPrintModal";
 
 interface VoterSearchDashboardProps {
   voters: VoterWithSource[];
@@ -283,9 +285,15 @@ export default function VoterSearchDashboard({
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
 
   const [selectedFamilyRoot, setSelectedFamilyRoot] = useState<VoterWithSource | null>(null);
+  const [printVoter, setPrintVoter] = useState<VoterWithSource | null>(null);
 
   const addMoreInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<any>(null);
+
+  const activeAreaName = useMemo(() => {
+    if (!areas || areas.length === 0) return undefined;
+    return areas.find((a) => a.id === activeAreaId)?.name || areas[0]?.name;
+  }, [areas, activeAreaId]);
 
   useEffect(() => {
     setVisibleCount(ITEMS_PER_PAGE);
@@ -1000,8 +1008,8 @@ export default function VoterSearchDashboard({
                         </div>
                       </div>
 
-                      {/* ডান পাশের স্টার, কপি ও একক ডিলিট বাটন */}
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      {/* ডান পাশের স্টার, প্রিন্ট, কপি ও একক ডিলিট বাটন */}
+                      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 flex-wrap justify-end">
                         <button
                           type="button"
                           onClick={() => onToggleStar(uid)}
@@ -1021,6 +1029,16 @@ export default function VoterSearchDashboard({
                               voter.isStarred ? "fill-white text-white" : ""
                             }`}
                           />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setPrintVoter(voter)}
+                          className="inline-flex items-center gap-1 rounded-xl border border-teal-200 bg-white px-2 py-1.5 text-xs font-bold text-teal-800 hover:border-teal-400 hover:bg-teal-600 hover:text-white shadow-2xs transition-colors duration-150 active:scale-95 cursor-pointer"
+                          title="Custom ও Share Mini Print"
+                        >
+                          <Printer className="h-3.5 w-3.5" />
+                          <span>প্রিন্ট</span>
                         </button>
 
                         <button
@@ -1212,6 +1230,15 @@ export default function VoterSearchDashboard({
             </div>
           )}
         </>
+      )}
+
+      {/* Custom ও Share Mini Print মোডাল */}
+      {printVoter && (
+        <MiniPrintModal
+          voter={printVoter}
+          areaName={activeAreaName}
+          onClose={() => setPrintVoter(null)}
+        />
       )}
 
       {/* ভিজ্যুয়াল ফ্যামিলি ট্রি (বংশলতিকা) পপ-আপ মোডাল */}
@@ -1459,4 +1486,4 @@ export default function VoterSearchDashboard({
       )}
     </div>
   );
-}
+          }

@@ -657,7 +657,7 @@ export default function HomePage() {
       <div className="sticky top-0 z-40 flex items-center bg-emerald-950 text-emerald-50 border-b border-emerald-800/70 shadow-sm">
         <div className="shrink-0 flex items-center gap-1.5 bg-emerald-900 px-3 py-2 text-xs font-extrabold text-amber-300 border-r border-emerald-800 z-10">
           <Megaphone className="h-3.5 w-3.5 shrink-0" />
-          <span>নোটিস</span>
+          <span>নোটিশ</span>
         </div>
         <div className="overflow-hidden flex-1 py-2">
           <div className="voter-marquee-track text-xs sm:text-sm font-semibold tracking-wide">
@@ -718,7 +718,7 @@ export default function HomePage() {
               onClick={handleCloseWelcomePopup}
               className="w-full rounded-2xl bg-emerald-700 hover:bg-emerald-800 py-3 text-sm font-extrabold text-white shadow-sm transition cursor-pointer"
             >
-              বুঝেছি, শুরু করি
+              বুঝেছি, শুরু করছি
             </button>
           </div>
         </div>

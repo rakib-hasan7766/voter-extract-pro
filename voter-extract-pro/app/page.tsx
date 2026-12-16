@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Sparkles, AlertCircle, FileText, Loader2 } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import UploadZone from "@/components/UploadZone";
@@ -9,6 +9,7 @@ import { PinLockScreen, PinSetupModal } from "@/components/PinLockModal";
 import { VoterRecord, ProcessingStatus } from "@/types/voter";
 import { extractVotersFromPDF } from "@/lib/pdfParser";
 import {
+  AreaWorkspace,
   saveVoterSession,
   loadVoterSession,
   clearVoterSession,
@@ -22,10 +23,21 @@ export type VoterWithSource = VoterRecord & {
 
 const PIN_STORAGE_KEY = "voter_extract_app_pin";
 
+function createDefaultArea(index = 1): AreaWorkspace {
+  return {
+    id: `area_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    name: `এলাকা ${index}`,
+    voters: [],
+    loadedFiles: [],
+    rawText: "",
+  };
+}
+
 export default function HomePage() {
-  const [voters, setVoters] = useState<VoterWithSource[]>([]);
-  const [loadedFiles, setLoadedFiles] = useState<string[]>([]);
-  const [rawText, setRawText] = useState<string>("");
+  const initialArea = useMemo(() => createDefaultArea(1), []);
+  const [areas, setAreas] = useState<AreaWorkspace[]>([initialArea]);
+  const [activeAreaId, setActiveAreaId] = useState<string>(initialArea.id);
+
   const [activeFileLabel, setActiveFileLabel] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [isRestoring, setIsRestoring] = useState<boolean>(true);
@@ -41,6 +53,14 @@ export default function HomePage() {
   const [isLocked, setIsLocked] = useState<boolean>(false);
   const [showPinModal, setShowPinModal] = useState<boolean>(false);
 
+  const activeArea = useMemo(() => {
+    return areas.find((a) => a.id === activeAreaId) || areas[0];
+  }, [areas, activeAreaId]);
+
+  const voters = activeArea?.voters || [];
+  const loadedFiles = activeArea?.loadedFiles || [];
+  const rawText = activeArea?.rawText || "";
+
   // ০. অফলাইন সাপোর্টের জন্য Service Worker রেজিস্টার করা
   useEffect(() => {
     if (typeof window !== "undefined" && "serviceWorker" in navigator) {
@@ -50,7 +70,7 @@ export default function HomePage() {
     }
   }, []);
 
-  // ১. পিন লক এবং সেভ করা ভোটার ডেটা রিস্টোর করা
+  // ১. পিন লক এবং সেভ করা সব এলাকার ভোটার ডেটা রিস্টোর করা
   useEffect(() => {
     let mounted = true;
 
@@ -64,10 +84,12 @@ export default function HomePage() {
 
     loadVoterSession().then((saved) => {
       if (!mounted) return;
-      if (saved && (saved.voters?.length > 0 || saved.loadedFiles?.length > 0)) {
-        setVoters(saved.voters || []);
-        setLoadedFiles(saved.loadedFiles || []);
-        setRawText(saved.rawText || "");
+      if (saved && Array.isArray(saved.areas) && saved.areas.length > 0) {
+        setAreas(saved.areas);
+        const targetId = saved.areas.some((a) => a.id === saved.activeAreaId)
+          ? saved.activeAreaId
+          : saved.areas[0].id;
+        setActiveAreaId(targetId);
       }
       setIsRestoring(false);
     });
@@ -77,20 +99,62 @@ export default function HomePage() {
     };
   }, []);
 
-  // ২. ভোটার বা ফাইলের লিস্ট পরিবর্তন হলে অটোমেটিক IndexedDB-তে সেভ করা
+  // ২. কোনো এলাকার ভোটার বা ফাইল পরিবর্তন হলে অটোমেটিক IndexedDB-তে সেভ করা
   useEffect(() => {
     if (isRestoring) return;
-    if (voters.length === 0 && loadedFiles.length === 0) {
+    const hasAnyData = areas.some(
+      (a) => a.voters.length > 0 || a.loadedFiles.length > 0
+    );
+    if (!hasAnyData && areas.length === 1) {
       clearVoterSession();
     } else {
       saveVoterSession({
-        voters,
-        loadedFiles,
-        rawText,
+        areas,
+        activeAreaId,
         updatedAt: Date.now(),
       });
     }
-  }, [voters, loadedFiles, rawText, isRestoring]);
+  }, [areas, activeAreaId, isRestoring]);
+
+  const updateActiveArea = (updater: (area: AreaWorkspace) => AreaWorkspace) => {
+    setAreas((prev) =>
+      prev.map((a) => (a.id === activeArea.id ? updater(a) : a))
+    );
+  };
+
+  // নতুন এলাকা তৈরি করে সেই এলাকায় কাজ শুরু করা
+  const handleAddArea = () => {
+    const newArea = createDefaultArea(areas.length + 1);
+    setAreas((prev) => [...prev, newArea]);
+    setActiveAreaId(newArea.id);
+    setError(null);
+  };
+
+  // এলাকার নাম পরিবর্তন করা
+  const handleRenameArea = (areaId: string, newName: string) => {
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    setAreas((prev) =>
+      prev.map((a) => (a.id === areaId ? { ...a, name: trimmed } : a))
+    );
+  };
+
+  // নির্দিষ্ট একটি এলাকা মুছে ফেলা
+  const handleDeleteArea = (areaId: string) => {
+    setAreas((prev) => {
+      const filtered = prev.filter((a) => a.id !== areaId);
+      if (filtered.length === 0) {
+        const fresh = createDefaultArea(1);
+        setActiveAreaId(fresh.id);
+        return [fresh];
+      }
+      if (activeAreaId === areaId) {
+        setActiveAreaId(filtered[0].id);
+      }
+      return filtered;
+    });
+    setError(null);
+  };
 
   const handleSavePin = (newPin: string) => {
     window.localStorage.setItem(PIN_STORAGE_KEY, newPin);
@@ -122,11 +186,6 @@ export default function HomePage() {
     }
 
     setError(null);
-    if (!append) {
-      setVoters([]);
-      setLoadedFiles([]);
-      setRawText("");
-    }
 
     let mergedVoters: VoterWithSource[] = append ? [...voters] : [];
     let updatedFileNames = append ? [...loadedFiles] : [];
@@ -161,7 +220,7 @@ export default function HomePage() {
           }
           mergedVoters.push({
             ...newVoter,
-            _uid: `${currentFile.name}-${newVoter.voterNo}-${newVoter.serial}-${Date.now()}-${vIdx}`,
+            _uid: `${activeArea.id}-${currentFile.name}-${newVoter.voterNo}-${newVoter.serial}-${Date.now()}-${vIdx}`,
             sourceFile: currentFile.name,
             isStarred: false,
           });
@@ -171,9 +230,16 @@ export default function HomePage() {
           updatedFileNames.push(currentFile.name);
         }
 
-        setVoters([...mergedVoters]);
-        setLoadedFiles([...updatedFileNames]);
-        setRawText(combinedRawText);
+        const nextVoters = [...mergedVoters];
+        const nextFiles = [...updatedFileNames];
+        const nextRaw = combinedRawText;
+
+        updateActiveArea((area) => ({
+          ...area,
+          voters: nextVoters,
+          loadedFiles: nextFiles,
+          rawText: nextRaw,
+        }));
       }
 
       if (mergedVoters.length === 0) {
@@ -191,36 +257,45 @@ export default function HomePage() {
   };
 
   const handleRemoveFile = (fileNameToRemove: string) => {
-    const remainingFiles = loadedFiles.filter((f) => f !== fileNameToRemove);
-    const remainingVoters = voters.filter((v) => v.sourceFile !== fileNameToRemove);
-    setLoadedFiles(remainingFiles);
-    setVoters(remainingVoters);
-    if (remainingFiles.length === 0) {
-      setRawText("");
-      setError(null);
-      clearVoterSession();
-    }
+    updateActiveArea((area) => {
+      const remainingFiles = area.loadedFiles.filter((f) => f !== fileNameToRemove);
+      const remainingVoters = area.voters.filter((v) => v.sourceFile !== fileNameToRemove);
+      return {
+        ...area,
+        loadedFiles: remainingFiles,
+        voters: remainingVoters,
+        rawText: remainingFiles.length === 0 ? "" : area.rawText,
+      };
+    });
+    setError(null);
   };
 
   const handleRemoveVoter = (uid: string) => {
-    setVoters((prev) => prev.filter((v) => v._uid !== uid));
+    updateActiveArea((area) => ({
+      ...area,
+      voters: area.voters.filter((v) => v._uid !== uid),
+    }));
   };
 
   const handleToggleStar = (uid: string) => {
-    setVoters((prev) =>
-      prev.map((v) => (v._uid === uid ? { ...v, isStarred: !v.isStarred } : v))
-    );
+    updateActiveArea((area) => ({
+      ...area,
+      voters: area.voters.map((v) =>
+        v._uid === uid ? { ...v, isStarred: !v.isStarred } : v
+      ),
+    }));
   };
 
-  const handleClearAll = async () => {
-    setVoters([]);
-    setLoadedFiles([]);
-    setRawText("");
+  const handleClearCurrentArea = () => {
+    updateActiveArea((area) => ({
+      ...area,
+      voters: [],
+      loadedFiles: [],
+      rawText: "",
+    }));
     setError(null);
-    await clearVoterSession();
   };
 
-  // লক চালু থাকলে আনলক স্ক্রিন দেখাবে
   if (isLocked && savedPin) {
     return (
       <PinLockScreen
@@ -273,7 +348,7 @@ export default function HomePage() {
                   </h1>
 
                   <p className="text-slate-700 text-sm sm:text-lg leading-relaxed">
-                    ভোটার তালিকার PDF, ছবি, Excel অথবা Word (.docx) ফাইল একসাথে আপলোড করুন। কারো নাম লিখলেই সব ফাইল খুঁজে বিস্তারিত তথ্য আলাদা কার্ডে চলে আসবে।
+                    ভোটার তালিকার PDF, ছবি, Excel অথবা Word (.docx) ফাইল একসাথে আপলোড করুন। প্রতিটি এলাকার ফাইল আলাদা ট্যাবে সুরক্ষিত থাকবে।
                   </p>
                 </div>
 
@@ -292,17 +367,26 @@ export default function HomePage() {
               </div>
             )}
 
-            {(voters.length > 0 || loadedFiles.length > 0) && (
+            {(voters.length > 0 || loadedFiles.length > 0 || areas.length > 1) && (
               <VoterSearchDashboard
                 voters={voters}
                 loadedFiles={loadedFiles}
                 status={status}
                 activeFileLabel={activeFileLabel}
+                areas={areas}
+                activeAreaId={activeArea.id}
+                onSelectArea={(id) => {
+                  setActiveAreaId(id);
+                  setError(null);
+                }}
+                onAddArea={handleAddArea}
+                onRenameArea={handleRenameArea}
+                onDeleteArea={handleDeleteArea}
                 onAddMoreFiles={(files) => handleFilesProcess(files, true)}
                 onRemoveFile={handleRemoveFile}
                 onRemoveVoter={handleRemoveVoter}
                 onToggleStar={handleToggleStar}
-                onClear={handleClearAll}
+                onClear={handleClearCurrentArea}
               />
             )}
 

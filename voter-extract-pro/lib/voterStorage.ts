@@ -1,14 +1,21 @@
 import { VoterWithSource } from "@/app/page";
 
 const DB_NAME = "VoterExtractProDB";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = "voterState";
-const STATE_KEY = "saved_session";
+const STATE_KEY = "saved_session_v2";
 
-export interface SavedVoterSession {
+export interface AreaWorkspace {
+  id: string;
+  name: string;
   voters: VoterWithSource[];
   loadedFiles: string[];
   rawText: string;
+}
+
+export interface SavedVoterSession {
+  areas: AreaWorkspace[];
+  activeAreaId: string;
   updatedAt: number;
 }
 
@@ -34,7 +41,7 @@ function openDB(): Promise<IDBDatabase> {
 }
 
 /**
- * ব্রাউজারের IndexedDB-তে ভোটার ও ফাইলের তথ্য সেভ করা
+ * ব্রাউজারের IndexedDB-তে সব এলাকার ভোটার ও ফাইলের তথ্য সেভ করা
  */
 export async function saveVoterSession(session: SavedVoterSession): Promise<void> {
   try {
@@ -59,7 +66,7 @@ export async function saveVoterSession(session: SavedVoterSession): Promise<void
 }
 
 /**
- * পেজ লোড বা রিফ্রেশ হলে সেভ করা তথ্য ফিরিয়ে আনা
+ * পেজ লোড বা রিফ্রেশ হলে সেভ করা সব এলাকার তথ্য ফিরিয়ে আনা
  */
 export async function loadVoterSession(): Promise<SavedVoterSession | null> {
   try {
@@ -85,7 +92,7 @@ export async function loadVoterSession(): Promise<SavedVoterSession | null> {
 }
 
 /**
- * "সব মুছুন" চাপলে সেভ করা স্টোরেজ পরিষ্কার করা
+ * স্টোরেজ পরিষ্কার করা
  */
 export async function clearVoterSession(): Promise<void> {
   try {

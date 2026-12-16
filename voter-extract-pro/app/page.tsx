@@ -38,11 +38,12 @@ const PIN_STORAGE_KEY = "voter_extract_app_pin";
 const ADMIN_PIN = (process.env.NEXT_PUBLIC_ADMIN_PIN || "2026").trim();
 const ADMIN_SESSION_EXPIRY_KEY = "voter_extract_admin_expiry";
 const ADMIN_SESSION_DURATION_MS = 10 * 60 * 1000; // ১০ মিনিট
-const AUTO_REFRESH_INTERVAL_MS = 15 * 1000; // প্রতি ১৫ সেকেন্ডে অটো সিঙ্ক
+const AUTO_REFRESH_INTERVAL_MS = 35 * 1000; // প্রতি ৩৫ সেকেন্ডে অটো সিঙ্ক
+const CLOUD_PUSH_DEBOUNCE_MS = 400; // দ্রুত পরপর ক্লিকে ক্লাউড চাপ কমানো
 const WELCOME_POPUP_SESSION_KEY = "voter_extract_welcome_seen";
 
 const SCROLL_NOTICE_TEXT =
-  "নোটিস: সিরিয়াল দেওয়ার পর অবশ্যই ✓ সিরিয়াল দেওয়া হয়েছে মার্ক করুন • পরিবারের অন্য সদস্যদের দেখতে কার্ডের ফ্যামিলি ট্রি চাপুন • নতুন লিস্ট অটো আপডেট হয়।";
+  "নোটিস: সিরিয়াল দেওয়ার পর অবশ্যই ✓ সিরিয়াল দেওয়া হয়েছে মার্ক করুন • পরিবারের অন্য সদস্যদের দেখতে কার্ডের ফ্যামিলি ট্রি চাপুন • নতুন লিস্ট অটো আপডেট হয়।";
 
 function createDefaultArea(index = 1, uniqueSuffix?: string): AreaWorkspace {
   const idPart = uniqueSuffix ? `${index}_${uniqueSuffix}` : `${index}`;
@@ -65,6 +66,9 @@ export default function HomePage() {
   areasRef.current = areas;
   activeAreaIdRef.current = activeAreaId;
 
+  const pendingCloudPushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const queuedCloudAreaRef = useRef<AreaWorkspace | null>(null);
+
   const [activeFileLabel, setActiveFileLabel] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [isRestoring, setIsRestoring] = useState<boolean>(true);
@@ -77,7 +81,7 @@ export default function HomePage() {
     message: "",
   });
 
-  // ইউজার ওয়েলকাম পপ-আপ স্টেট
+  // ইউজার ওয়েলকাম পপ-আপ স্টেট
   const [showWelcomePopup, setShowWelcomePopup] = useState<boolean>(false);
 
   // সুন্দর Admin PIN Modal স্টেট
@@ -98,6 +102,39 @@ export default function HomePage() {
   const voters = activeArea?.voters || [];
   const loadedFiles = activeArea?.loadedFiles || [];
   const rawText = activeArea?.rawText || "";
+
+  const scheduleCloudPush = (area: AreaWorkspace, immediate = false) => {
+    queuedCloudAreaRef.current = area;
+    if (pendingCloudPushTimerRef.current) {
+      clearTimeout(pendingCloudPushTimerRef.current);
+      pendingCloudPushTimerRef.current = null;
+    }
+
+    if (immediate) {
+      const target = queuedCloudAreaRef.current;
+      queuedCloudAreaRef.current = null;
+      if (target) void pushSingleAreaToCloud(target);
+      return;
+    }
+
+    pendingCloudPushTimerRef.current = setTimeout(() => {
+      const target = queuedCloudAreaRef.current;
+      queuedCloudAreaRef.current = null;
+      pendingCloudPushTimerRef.current = null;
+      if (target) void pushSingleAreaToCloud(target);
+    }, CLOUD_PUSH_DEBOUNCE_MS);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (pendingCloudPushTimerRef.current) {
+        clearTimeout(pendingCloudPushTimerRef.current);
+      }
+      if (queuedCloudAreaRef.current) {
+        void pushSingleAreaToCloud(queuedCloudAreaRef.current);
+      }
+    };
+  }, []);
 
   const handleCloseWelcomePopup = () => {
     setShowWelcomePopup(false);
@@ -154,35 +191,32 @@ export default function HomePage() {
   };
 
   const syncFromCloudQuietly = async () => {
+    if (queuedCloudAreaRef.current || pendingCloudPushTimerRef.current) return;
     const cloudAreas = await pullAllAreasFromCloud();
     if (!cloudAreas || cloudAreas.length === 0) return;
 
     const currentAreas = areasRef.current;
     const currentActiveId = activeAreaIdRef.current;
 
-    const hasChanged =
-      JSON.stringify(
-        currentAreas.map((a) => ({
-          id: a.id,
-          name: a.name,
-          filesCount: a.loadedFiles.length,
-          votersMeta: a.voters.map(
-            (v) => `${v._uid}:${v.isStarred ? 1 : 0}:${v.isSerialGiven ? 1 : 0}`
-          ),
-        }))
-      ) !==
-      JSON.stringify(
-        cloudAreas.map((a) => ({
-          id: a.id,
-          name: a.name,
-          filesCount: a.loadedFiles.length,
-          votersMeta: a.voters.map(
-            (v) => `${v._uid}:${v.isStarred ? 1 : 0}:${v.isSerialGiven ? 1 : 0}`
-          ),
-        }))
-      );
+    const currentSignature = currentAreas
+      .map(
+        (a) =>
+          `${a.id}:${a.name}:${a.loadedFiles.length}:${a.voters.length}:${a.voters
+            .map((v) => `${v._uid || v.voterNo}:${v.isStarred ? 1 : 0}:${v.isSerialGiven ? 1 : 0}`)
+            .join(",")}`
+      )
+      .join("|");
 
-    if (hasChanged) {
+    const cloudSignature = cloudAreas
+      .map(
+        (a) =>
+          `${a.id}:${a.name}:${a.loadedFiles.length}:${a.voters.length}:${a.voters
+            .map((v) => `${v._uid || v.voterNo}:${v.isStarred ? 1 : 0}:${v.isSerialGiven ? 1 : 0}`)
+            .join(",")}`
+      )
+      .join("|");
+
+    if (currentSignature !== cloudSignature) {
       setAreas(cloudAreas);
       const nextActiveId = cloudAreas.some((a) => a.id === currentActiveId)
         ? currentActiveId
@@ -321,16 +355,14 @@ export default function HomePage() {
           updatedAt: Date.now(),
         });
       }
-    }, 200);
+    }, 350);
 
     return () => clearTimeout(timer);
   }, [areas, activeAreaId, isRestoring]);
 
   const updateActiveArea = (updater: (area: AreaWorkspace) => AreaWorkspace) => {
     const targetId = activeAreaIdRef.current;
-    setAreas((prev) =>
-      prev.map((a) => (a.id === targetId ? updater(a) : a))
-    );
+    setAreas((prev) => prev.map((a) => (a.id === targetId ? updater(a) : a)));
   };
 
   const handleAddArea = () => {
@@ -340,7 +372,7 @@ export default function HomePage() {
       setAreas((prev) => [...prev, newArea]);
       setActiveAreaId(newArea.id);
       setError(null);
-      void pushSingleAreaToCloud(newArea);
+      scheduleCloudPush(newArea, true);
     });
   };
 
@@ -353,7 +385,7 @@ export default function HomePage() {
       );
       setAreas(next);
       const target = next.find((a) => a.id === areaId);
-      if (target) void pushSingleAreaToCloud(target);
+      if (target) scheduleCloudPush(target, true);
     });
   };
 
@@ -471,12 +503,15 @@ export default function HomePage() {
           "ফাইল থেকে টেক্সট পড়া গেছে, তবে ফরম্যাট ভিন্ন হওয়ায় স্বয়ংক্রিয়ভাবে ভোটার আলাদা করা যায়নি। নিচে Raw Text দেখুন।"
         );
       } else {
-        await pushSingleAreaToCloud({
-          ...currentAreaSnapshot,
-          voters: mergedVoters,
-          loadedFiles: updatedFileNames,
-          rawText: combinedRawText,
-        });
+        scheduleCloudPush(
+          {
+            ...currentAreaSnapshot,
+            voters: mergedVoters,
+            loadedFiles: updatedFileNames,
+            rawText: combinedRawText,
+          },
+          true
+        );
       }
 
       setShowUploadBox(false);
@@ -505,7 +540,7 @@ export default function HomePage() {
           voters: remainingVoters,
           rawText: remainingFiles.length === 0 ? "" : area.rawText,
         };
-        void pushSingleAreaToCloud(nextArea);
+        scheduleCloudPush(nextArea, true);
         return nextArea;
       });
       setError(null);
@@ -519,7 +554,7 @@ export default function HomePage() {
           ...area,
           voters: area.voters.filter((v) => v._uid !== uid),
         };
-        void pushSingleAreaToCloud(nextArea);
+        scheduleCloudPush(nextArea, true);
         return nextArea;
       });
     });
@@ -543,12 +578,7 @@ export default function HomePage() {
 
     setAreas(nextAreas);
     if (areaToSync) {
-      void saveVoterSession({
-        areas: nextAreas,
-        activeAreaId: targetAreaId,
-        updatedAt: Date.now(),
-      });
-      void pushSingleAreaToCloud(areaToSync);
+      scheduleCloudPush(areaToSync, false);
     }
   };
 
@@ -570,12 +600,7 @@ export default function HomePage() {
 
     setAreas(nextAreas);
     if (areaToSync) {
-      void saveVoterSession({
-        areas: nextAreas,
-        activeAreaId: targetAreaId,
-        updatedAt: Date.now(),
-      });
-      void pushSingleAreaToCloud(areaToSync);
+      scheduleCloudPush(areaToSync, false);
     }
   };
 
@@ -588,7 +613,7 @@ export default function HomePage() {
           loadedFiles: [],
           rawText: "",
         };
-        void pushSingleAreaToCloud(cleared);
+        scheduleCloudPush(cleared, true);
         return cleared;
       });
       setError(null);
@@ -659,7 +684,7 @@ export default function HomePage() {
         />
       )}
 
-      {/* ইউজার ঢোকার পর ওয়েলকাম পপ-আপ */}
+      {/* ইউজার ঢোকার পর ওয়েলকাম পপ-আপ */}
       {showWelcomePopup && !isRestoring && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
           <div className="w-full max-w-md rounded-3xl border border-emerald-200 bg-white p-6 shadow-2xl">
@@ -679,10 +704,10 @@ export default function HomePage() {
             </div>
 
             <h3 className="text-lg sm:text-xl font-extrabold text-slate-900 mb-2">
-              শেয়ার্ড ভোটার সার্চ প্যানেলে স্বাগতম
+              শেয়ার্ড ভোটার সার্চ প্যানেলে স্বাগতম
             </h3>
             <p className="text-sm text-slate-700 leading-relaxed mb-3">
-              নাম, পিতা/স্বামী, ভোটার নম্বর বা ঠিকানা দিয়ে দ্রুত খুঁজুন এবং পরিবারের সদস্যদের দেখতে ফ্যামিলি ট্রি বাটনে চাপুন।
+              নাম, পিতা/স্বামী, ভোটার নম্বর বা ঠিকানা দিয়ে দ্রুত খুঁজুন এবং পরিবারের সদস্যদের দেখতে ফ্যামিলি ট্রি বাটনে চাপুন।
             </p>
             <p className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-2xl px-3.5 py-2 mb-5">
               Developed by Rakib Hasan
@@ -726,7 +751,7 @@ export default function HomePage() {
               অ্যাডমিন পিন দিন
             </h3>
             <p className="text-xs text-slate-600 mb-4 leading-relaxed">
-              ফাইল আপলোড, এলাকা তৈরি বা ডেটা মুছতে পিন দিন। সঠিক পিন দিলে ১০ মিনিট সক্রিয় থাকবে।
+              ফাইল আপলোড, এলাকা তৈরি বা ডেটা মুছতে পিন দিন। সঠিক পিন দিলে ১০ মিনিট সক্রিয় থাকবে।
             </p>
 
             <form onSubmit={handleConfirmAdminPin} className="space-y-3">
@@ -815,7 +840,7 @@ export default function HomePage() {
               <div className="pt-8 sm:pt-12">
                 <div className="flex items-center justify-between max-w-3xl mx-auto mb-4">
                   <p className="text-xs font-bold text-emerald-900">
-                    অ্যাডমিন ফাইল আপলোড মোড (১০ মিনিট সক্রিয়)
+                    অ্যাডমিন ফাইল আপলোড মোড (১০ মিনিট সক্রিয়)
                   </p>
                   <button
                     type="button"

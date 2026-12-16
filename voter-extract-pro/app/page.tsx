@@ -13,6 +13,9 @@ import {
   saveVoterSession,
   loadVoterSession,
   clearVoterSession,
+  pushSingleAreaToCloud,
+  pullAllAreasFromCloud,
+  subscribeToAreaChanges,
 } from "@/lib/voterStorage";
 
 export type VoterWithSource = VoterRecord & {
@@ -23,6 +26,8 @@ export type VoterWithSource = VoterRecord & {
 };
 
 const PIN_STORAGE_KEY = "voter_extract_app_pin";
+const ADMIN_PIN = process.env.NEXT_PUBLIC_ADMIN_PIN || "2026";
+const ADMIN_AUTH_KEY = "voter_extract_admin_verified";
 
 function createDefaultArea(index = 1, uniqueSuffix?: string): AreaWorkspace {
   const idPart = uniqueSuffix ? `${index}_${uniqueSuffix}` : `${index}`;
@@ -43,6 +48,7 @@ export default function HomePage() {
   const [activeFileLabel, setActiveFileLabel] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [isRestoring, setIsRestoring] = useState<boolean>(true);
+  const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [status, setStatus] = useState<ProcessingStatus>({
     stage: "idle",
     currentPage: 0,
@@ -63,6 +69,21 @@ export default function HomePage() {
   const loadedFiles = activeArea?.loadedFiles || [];
   const rawText = activeArea?.rawText || "";
 
+  const ensureAdminAccess = (): boolean => {
+    if (isAdmin) return true;
+    if (typeof window === "undefined") return false;
+    const entered = window.prompt(
+      "শুধুমাত্র অ্যাডমিন ফাইল আপলোড, যোগ বা ডিলিট করতে পারবেন। অ্যাডমিন পিন দিন:"
+    );
+    if (entered && entered.trim() === ADMIN_PIN) {
+      window.localStorage.setItem(ADMIN_AUTH_KEY, "true");
+      setIsAdmin(true);
+      return true;
+    }
+    setError("ভুল অ্যাডমিন পিন! আপনি শুধুমাত্র ডেটা দেখতে, সার্চ করতে ও সিরিয়াল মার্ক করতে পারবেন।");
+    return false;
+  };
+
   // ০. অফলাইন সাপোর্টের জন্য Service Worker রেজিস্টার করা
   useEffect(() => {
     if (typeof window !== "undefined" && "serviceWorker" in navigator) {
@@ -72,11 +93,15 @@ export default function HomePage() {
     }
   }, []);
 
-  // ১. পিন লক এবং সেভ করা সব এলাকার ভোটার ডেটা রিস্টোর করা
+  // ১. পিন লক, অ্যাডমিন স্ট্যাটাস, ক্লাউড/লোকাল ডেটা রিস্টোর ও রিয়েলটাইম সিঙ্ক
   useEffect(() => {
     let mounted = true;
+    let unsubscribe = () => {};
 
     if (typeof window !== "undefined") {
+      if (window.localStorage.getItem(ADMIN_AUTH_KEY) === "true") {
+        setIsAdmin(true);
+      }
       const existingPin = window.localStorage.getItem(PIN_STORAGE_KEY);
       if (existingPin && /^\d{4}$/.test(existingPin)) {
         setSavedPin(existingPin);
@@ -84,20 +109,54 @@ export default function HomePage() {
       }
     }
 
-    loadVoterSession().then((saved) => {
+    (async () => {
+      const localSaved = await loadVoterSession();
+      const cloudAreas = await pullAllAreasFromCloud();
+
       if (!mounted) return;
-      if (saved && Array.isArray(saved.areas) && saved.areas.length > 0) {
-        setAreas(saved.areas);
-        const targetId = saved.areas.some((a) => a.id === saved.activeAreaId)
-          ? saved.activeAreaId
-          : saved.areas[0].id;
+
+      if (cloudAreas && cloudAreas.length > 0) {
+        setAreas(cloudAreas);
+        const preferredId =
+          localSaved?.activeAreaId && cloudAreas.some((a) => a.id === localSaved.activeAreaId)
+            ? localSaved.activeAreaId
+            : cloudAreas[0].id;
+        setActiveAreaId(preferredId);
+        saveVoterSession({
+          areas: cloudAreas,
+          activeAreaId: preferredId,
+          updatedAt: Date.now(),
+        });
+      } else if (localSaved && Array.isArray(localSaved.areas) && localSaved.areas.length > 0) {
+        setAreas(localSaved.areas);
+        const targetId = localSaved.areas.some((a) => a.id === localSaved.activeAreaId)
+          ? localSaved.activeAreaId
+          : localSaved.areas[0].id;
         setActiveAreaId(targetId);
       }
+
       setIsRestoring(false);
-    });
+
+      unsubscribe = subscribeToAreaChanges((remoteArea) => {
+        if (!mounted) return;
+        setAreas((prev) => {
+          const exists = prev.some((a) => a.id === remoteArea.id);
+          const next = exists
+            ? prev.map((a) => (a.id === remoteArea.id ? remoteArea : a))
+            : [...prev, remoteArea];
+          saveVoterSession({
+            areas: next,
+            activeAreaId,
+            updatedAt: Date.now(),
+          });
+          return next;
+        });
+      });
+    })();
 
     return () => {
       mounted = false;
+      unsubscribe();
     };
   }, []);
 
@@ -130,22 +189,29 @@ export default function HomePage() {
   };
 
   const handleAddArea = () => {
+    if (!ensureAdminAccess()) return;
     const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const newArea = createDefaultArea(areas.length + 1, suffix);
     setAreas((prev) => [...prev, newArea]);
     setActiveAreaId(newArea.id);
     setError(null);
+    pushSingleAreaToCloud(newArea);
   };
 
   const handleRenameArea = (areaId: string, newName: string) => {
+    if (!ensureAdminAccess()) return;
     const trimmed = newName.trim();
     if (!trimmed) return;
-    setAreas((prev) =>
-      prev.map((a) => (a.id === areaId ? { ...a, name: trimmed } : a))
-    );
+    setAreas((prev) => {
+      const next = prev.map((a) => (a.id === areaId ? { ...a, name: trimmed } : a));
+      const target = next.find((a) => a.id === areaId);
+      if (target) pushSingleAreaToCloud(target);
+      return next;
+    });
   };
 
   const handleDeleteArea = (areaId: string) => {
+    if (!ensureAdminAccess()) return;
     setAreas((prev) => {
       const filtered = prev.filter((a) => a.id !== areaId);
       if (filtered.length === 0) {
@@ -173,6 +239,8 @@ export default function HomePage() {
   };
 
   const handleFilesProcess = async (files: File[], append = false) => {
+    if (!ensureAdminAccess()) return;
+
     const validFiles = files.filter((f) => {
       const name = f.name.toLowerCase();
       return (
@@ -253,6 +321,13 @@ export default function HomePage() {
         setError(
           "ফাইল থেকে টেক্সট পড়া গেছে, তবে ফরম্যাট ভিন্ন হওয়ায় স্বয়ংক্রিয়ভাবে ভোটার আলাদা করা যায়নি। নিচে Raw Text দেখুন।"
         );
+      } else {
+        await pushSingleAreaToCloud({
+          ...activeArea,
+          voters: mergedVoters,
+          loadedFiles: updatedFileNames,
+          rawText: combinedRawText,
+        });
       }
 
       setStatus({ stage: "done", currentPage: 0, totalPages: 0, message: "" });
@@ -264,24 +339,32 @@ export default function HomePage() {
   };
 
   const handleRemoveFile = (fileNameToRemove: string) => {
+    if (!ensureAdminAccess()) return;
     updateActiveArea((area) => {
       const remainingFiles = area.loadedFiles.filter((f) => f !== fileNameToRemove);
       const remainingVoters = area.voters.filter((v) => v.sourceFile !== fileNameToRemove);
-      return {
+      const nextArea: AreaWorkspace = {
         ...area,
         loadedFiles: remainingFiles,
         voters: remainingVoters,
         rawText: remainingFiles.length === 0 ? "" : area.rawText,
       };
+      pushSingleAreaToCloud(nextArea);
+      return nextArea;
     });
     setError(null);
   };
 
   const handleRemoveVoter = (uid: string) => {
-    updateActiveArea((area) => ({
-      ...area,
-      voters: area.voters.filter((v) => v._uid !== uid),
-    }));
+    if (!ensureAdminAccess()) return;
+    updateActiveArea((area) => {
+      const nextArea: AreaWorkspace = {
+        ...area,
+        voters: area.voters.filter((v) => v._uid !== uid),
+      };
+      pushSingleAreaToCloud(nextArea);
+      return nextArea;
+    });
   };
 
   const handleToggleStar = (uid: string) => {
@@ -303,12 +386,17 @@ export default function HomePage() {
   };
 
   const handleClearCurrentArea = () => {
-    updateActiveArea((area) => ({
-      ...area,
-      voters: [],
-      loadedFiles: [],
-      rawText: "",
-    }));
+    if (!ensureAdminAccess()) return;
+    updateActiveArea((area) => {
+      const cleared: AreaWorkspace = {
+        ...area,
+        voters: [],
+        loadedFiles: [],
+        rawText: "",
+      };
+      pushSingleAreaToCloud(cleared);
+      return cleared;
+    });
     setError(null);
   };
 

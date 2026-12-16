@@ -36,7 +36,6 @@ const WATERMARK_OPACITY_STORAGE_KEY = "voter_mini_print_marka_opacity_v1";
 const CUSTOM_BANNER_STORAGE_KEY = "voter_mini_print_custom_banner_v1";
 const CUSTOM_BANNER_ENABLED_KEY = "voter_mini_print_custom_banner_enabled_v1";
 const CANDIDATE_ROLE_STORAGE_KEY = "voter_mini_print_candidate_role_v1";
-const CANDIDATE_NAME_STORAGE_KEY = "voter_mini_print_candidate_name_v1";
 const SLIP_SCALE_STORAGE_KEY = "voter_mini_print_slip_scale_v1";
 
 const ROLE_OPTIONS: { id: CandidateRole; label: string; candidateTitle: string }[] = [
@@ -57,7 +56,6 @@ export default function MiniPrintModal({
   const [watermarkOpacity, setWatermarkOpacity] = useState<number>(0.14);
 
   const [candidateRole, setCandidateRole] = useState<CandidateRole>("member");
-  const [candidateName, setCandidateName] = useState<string>("");
 
   const [customBannerText, setCustomBannerText] = useState<string>("");
   const [isBannerEnabled, setIsBannerEnabled] = useState<boolean>(true);
@@ -100,11 +98,6 @@ export default function MiniPrintModal({
       setCandidateRole(savedRole);
     }
 
-    const savedCandidateName = window.localStorage.getItem(CANDIDATE_NAME_STORAGE_KEY);
-    if (savedCandidateName !== null) {
-      setCandidateName(savedCandidateName);
-    }
-
     const savedBanner = window.localStorage.getItem(CUSTOM_BANNER_STORAGE_KEY);
     if (savedBanner !== null) {
       setCustomBannerText(savedBanner);
@@ -130,15 +123,6 @@ export default function MiniPrintModal({
     if (typeof window !== "undefined") {
       try {
         window.localStorage.setItem(CANDIDATE_ROLE_STORAGE_KEY, role);
-      } catch {}
-    }
-  };
-
-  const handleCandidateNameChange = (value: string) => {
-    setCandidateName(value);
-    if (typeof window !== "undefined") {
-      try {
-        window.localStorage.setItem(CANDIDATE_NAME_STORAGE_KEY, value);
       } catch {}
     }
   };
@@ -228,12 +212,6 @@ export default function MiniPrintModal({
     );
   }, [candidateRole]);
 
-  const activeCandidateLine = useMemo(() => {
-    const cleanName = candidateName.trim();
-    if (!cleanName) return "";
-    return `${activeCandidateTitle}: ${cleanName}`;
-  }, [activeCandidateTitle, candidateName]);
-
   const activeBanner = useMemo(() => {
     if (!isBannerEnabled) return "";
     return customBannerText.trim();
@@ -261,10 +239,7 @@ export default function MiniPrintModal({
   const effectiveScale = isTwoByOneLayout ? Math.max(0.8, slipScale) : slipScale;
 
   const buildPlainSlipText = () => {
-    const parts: string[] = [];
-    if (activeCandidateLine) {
-      parts.push(activeCandidateLine);
-    }
+    const parts: string[] = [activeCandidateTitle];
     parts.push(`নাম: ${voter.name || "-"}`);
     slipLines.forEach((item) => parts.push(`${item.label}: ${item.value}`));
     if (activeBanner) {
@@ -327,15 +302,18 @@ export default function MiniPrintModal({
     };
 
     const nameText = voter.name || "নাম নেই";
-    const nameColWidth = activeCandidateLine
-      ? Math.max(contentWidth * 0.54, contentWidth - Math.min(contentWidth * 0.42, 220))
-      : contentWidth;
-    const badgeColWidth = activeCandidateLine ? contentWidth - nameColWidth - 10 : 0;
+    const nameColWidth = Math.max(
+      contentWidth * 0.52,
+      contentWidth - Math.min(contentWidth * 0.44, 230)
+    );
+    const badgeColWidth = contentWidth - nameColWidth - 10;
 
     const wrappedName = wrapLines(nameText, `bold ${nameFontSize}px sans-serif`, nameColWidth);
-    const wrappedBadge = activeCandidateLine
-      ? wrapLines(activeCandidateLine, `bold ${topBadgeFontSize}px sans-serif`, badgeColWidth)
-      : [];
+    const wrappedBadge = wrapLines(
+      activeCandidateTitle,
+      `bold ${topBadgeFontSize}px sans-serif`,
+      badgeColWidth
+    );
 
     const wrappedRows = slipLines.map((item) => ({
       lines: wrapLines(
@@ -387,14 +365,12 @@ export default function MiniPrintModal({
       y += nameFontSize + 8;
     }
 
-    if (wrappedBadge.length > 0) {
-      let by = padding;
-      ctx.textAlign = "right";
-      ctx.font = `bold ${topBadgeFontSize}px sans-serif`;
-      for (const bLine of wrappedBadge) {
-        ctx.fillText(bLine, canvasWidth - padding, by + topBadgeFontSize);
-        by += topBadgeFontSize + 6;
-      }
+    let by = padding;
+    ctx.textAlign = "right";
+    ctx.font = `bold ${topBadgeFontSize}px sans-serif`;
+    for (const bLine of wrappedBadge) {
+      ctx.fillText(bLine, canvasWidth - padding, by + topBadgeFontSize);
+      by += topBadgeFontSize + 6;
     }
 
     y = padding + topHeight;
@@ -604,7 +580,7 @@ export default function MiniPrintModal({
         <div class="slip-content">
           <div class="top-header">
             <div class="voter-name">${voter.name || "নাম নেই"}</div>
-            ${activeCandidateLine ? `<div class="top-role">${activeCandidateLine}</div>` : ""}
+            <div class="top-role">${activeCandidateTitle}</div>
           </div>
           <div class="middle-zone">
             ${watermarkBlock}
@@ -776,16 +752,16 @@ export default function MiniPrintModal({
           </div>
         </div>
 
-        {/* পদ নির্বাচন ও ব্যক্তির নাম */}
+        {/* পদ নির্বাচন (টেক্সট বক্স ছাড়া, অটো সেভ) */}
         <div className="mb-4 rounded-2xl border border-teal-200/90 bg-teal-50/55 p-3">
           <div className="flex items-center justify-between gap-2 mb-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-teal-950">
               <UserCheck className="h-3.5 w-3.5 text-teal-700" />
-              <span>{activeCandidateTitle} ও নাম (সেভ থাকবে):</span>
+              <span>পদপ্রার্থী নির্বাচন (সেভ থাকবে):</span>
             </span>
           </div>
 
-          <div className="grid grid-cols-3 gap-1.5 mb-2.5">
+          <div className="grid grid-cols-3 gap-1.5">
             {ROLE_OPTIONS.map((role) => {
               const selected = candidateRole === role.id;
               return (
@@ -804,14 +780,6 @@ export default function MiniPrintModal({
               );
             })}
           </div>
-
-          <input
-            type="text"
-            value={candidateName}
-            onChange={(e) => handleCandidateNameChange(e.target.value)}
-            placeholder={`${activeCandidateTitle}-এর নাম লিখুন...`}
-            className="w-full rounded-xl border border-teal-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 placeholder-slate-400 focus:border-teal-700 focus:outline-none"
-          />
         </div>
 
         {/* কাস্টম স্লোগান / বার্তা সেকশন */}
@@ -959,14 +927,12 @@ export default function MiniPrintModal({
               >
                 {voter.name || "নাম নেই"}
               </p>
-              {activeCandidateLine && (
-                <p
-                  style={{ fontSize: `${Math.max(9.5, Math.round(10.5 * effectiveScale))}px` }}
-                  className="font-extrabold leading-tight text-right max-w-[46%] break-words shrink-0"
-                >
-                  {activeCandidateLine}
-                </p>
-              )}
+              <p
+                style={{ fontSize: `${Math.max(9.5, Math.round(10.5 * effectiveScale))}px` }}
+                className="font-extrabold leading-tight text-right max-w-[46%] break-words shrink-0"
+              >
+                {activeCandidateTitle}
+              </p>
             </div>
 
             <div

@@ -10,6 +10,7 @@ import {
   Trash2,
   Sparkles,
   MessageSquarePlus,
+  UserCheck,
 } from "lucide-react";
 import { VoterWithSource } from "@/app/page";
 
@@ -20,6 +21,7 @@ interface MiniPrintModalProps {
 }
 
 type PaperWidth = "58mm" | "80mm";
+type CandidateRole = "member" | "chairman" | "mp";
 
 interface PrintFieldOptions {
   serial: boolean;
@@ -32,6 +34,14 @@ const WATERMARK_STORAGE_KEY = "voter_mini_print_marka_logo_v1";
 const WATERMARK_OPACITY_STORAGE_KEY = "voter_mini_print_marka_opacity_v1";
 const CUSTOM_BANNER_STORAGE_KEY = "voter_mini_print_custom_banner_v1";
 const CUSTOM_BANNER_ENABLED_KEY = "voter_mini_print_custom_banner_enabled_v1";
+const CANDIDATE_ROLE_STORAGE_KEY = "voter_mini_print_candidate_role_v1";
+const CANDIDATE_NAME_STORAGE_KEY = "voter_mini_print_candidate_name_v1";
+
+const ROLE_OPTIONS: { id: CandidateRole; label: string; bnTitle: string }[] = [
+  { id: "member", label: "মেম্বার", bnTitle: "মেম্বার" },
+  { id: "chairman", label: "চেয়ারম্যান", bnTitle: "চেয়ারম্যান" },
+  { id: "mp", label: "সংসদ সদস্য", bnTitle: "সংসদ সদস্য" },
+];
 
 export default function MiniPrintModal({
   voter,
@@ -41,6 +51,9 @@ export default function MiniPrintModal({
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
   const [watermarkUrl, setWatermarkUrl] = useState<string | null>(null);
   const [watermarkOpacity, setWatermarkOpacity] = useState<number>(0.14);
+
+  const [candidateRole, setCandidateRole] = useState<CandidateRole>("member");
+  const [candidateName, setCandidateName] = useState<string>("");
 
   const [customBannerText, setCustomBannerText] = useState<string>("");
   const [isBannerEnabled, setIsBannerEnabled] = useState<boolean>(true);
@@ -56,6 +69,7 @@ export default function MiniPrintModal({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+
     const savedLogo = window.localStorage.getItem(WATERMARK_STORAGE_KEY);
     if (savedLogo) {
       setWatermarkUrl(savedLogo);
@@ -69,6 +83,16 @@ export default function MiniPrintModal({
       }
     }
 
+    const savedRole = window.localStorage.getItem(CANDIDATE_ROLE_STORAGE_KEY);
+    if (savedRole === "member" || savedRole === "chairman" || savedRole === "mp") {
+      setCandidateRole(savedRole);
+    }
+
+    const savedCandidateName = window.localStorage.getItem(CANDIDATE_NAME_STORAGE_KEY);
+    if (savedCandidateName !== null) {
+      setCandidateName(savedCandidateName);
+    }
+
     const savedBanner = window.localStorage.getItem(CUSTOM_BANNER_STORAGE_KEY);
     if (savedBanner !== null) {
       setCustomBannerText(savedBanner);
@@ -79,6 +103,24 @@ export default function MiniPrintModal({
       setIsBannerEnabled(savedEnabled === "true");
     }
   }, []);
+
+  const handleSelectRole = (role: CandidateRole) => {
+    setCandidateRole(role);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(CANDIDATE_ROLE_STORAGE_KEY, role);
+      } catch {}
+    }
+  };
+
+  const handleCandidateNameChange = (value: string) => {
+    setCandidateName(value);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(CANDIDATE_NAME_STORAGE_KEY, value);
+      } catch {}
+    }
+  };
 
   const handleOpacityChange = (value: number) => {
     setWatermarkOpacity(value);
@@ -158,6 +200,16 @@ export default function MiniPrintModal({
     setFields((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const activeRoleTitle = useMemo(() => {
+    return ROLE_OPTIONS.find((r) => r.id === candidateRole)?.bnTitle || "মেম্বার";
+  }, [candidateRole]);
+
+  const activeCandidateLine = useMemo(() => {
+    const cleanName = candidateName.trim();
+    if (!cleanName) return "";
+    return `${activeRoleTitle}: ${cleanName}`;
+  }, [activeRoleTitle, candidateName]);
+
   const activeBanner = useMemo(() => {
     if (!isBannerEnabled) return "";
     return customBannerText.trim();
@@ -186,6 +238,9 @@ export default function MiniPrintModal({
     const nameLine = `নাম: ${voter.name || "-"}`;
     const bodyLines = slipLines.map((item) => `${item.label}: ${item.value}`);
     const parts = [nameLine, ...bodyLines];
+    if (activeCandidateLine) {
+      parts.push(activeCandidateLine);
+    }
     if (activeBanner) {
       parts.push(activeBanner);
     }
@@ -239,6 +294,10 @@ export default function MiniPrintModal({
       lines: wrapLines(`${item.label}: ${item.value}`, "20px sans-serif", contentWidth),
     }));
 
+    const wrappedCandidate = activeCandidateLine
+      ? wrapLines(activeCandidateLine, "bold 20px sans-serif", contentWidth)
+      : [];
+
     const wrappedBanner = activeBanner
       ? wrapLines(activeBanner, "bold 21px sans-serif", contentWidth)
       : [];
@@ -246,8 +305,9 @@ export default function MiniPrintModal({
     const nameSectionHeight = wrappedName.length * 36 + 16;
     const rowsHeight = wrappedRows.reduce((sum, r) => sum + r.lines.length * 28 + 8, 0);
     const middleBandHeight = Math.max(120, rowsHeight + 24);
-    const bannerHeight = wrappedBanner.length > 0 ? wrappedBanner.length * 30 + 24 : 0;
-    const totalHeight = padding * 2 + nameSectionHeight + middleBandHeight + bannerHeight + 54;
+    const footerBoxLines = [...wrappedCandidate, ...wrappedBanner];
+    const footerBoxHeight = footerBoxLines.length > 0 ? footerBoxLines.length * 29 + 22 : 0;
+    const totalHeight = padding * 2 + nameSectionHeight + middleBandHeight + footerBoxHeight + 54;
 
     const canvas = document.createElement("canvas");
     canvas.width = canvasWidth;
@@ -317,17 +377,24 @@ export default function MiniPrintModal({
     ctx.stroke();
     ctx.setLineDash([]);
 
-    if (wrappedBanner.length > 0) {
-      y += 26;
+    if (footerBoxLines.length > 0) {
+      y += 24;
       ctx.textAlign = "center";
-      ctx.font = "bold 21px sans-serif";
       ctx.fillStyle = "#000000";
+
+      for (const line of wrappedCandidate) {
+        ctx.font = "bold 20px sans-serif";
+        ctx.fillText(line, canvasWidth / 2, y);
+        y += 28;
+      }
+
       for (const line of wrappedBanner) {
+        ctx.font = "bold 21px sans-serif";
         ctx.fillText(line, canvasWidth / 2, y);
         y += 30;
       }
 
-      y += 4;
+      y += 2;
       ctx.beginPath();
       ctx.setLineDash([6, 4]);
       ctx.moveTo(padding, y);
@@ -369,19 +436,27 @@ export default function MiniPrintModal({
       `
       : "";
 
-    const bannerBlock = activeBanner
+    const extraLinesHtml = [
+      activeCandidateLine
+        ? `<div style="font-size: 12px; font-weight: 800; margin-bottom: 2px;">${activeCandidateLine}</div>`
+        : "",
+      activeBanner
+        ? `<div style="font-size: 12px; font-weight: 800; margin-top: 2px;">${activeBanner}</div>`
+        : "",
+    ]
+      .filter(Boolean)
+      .join("");
+
+    const extraBoxBlock = extraLinesHtml
       ? `
         <div style="
-          margin-top: 8px;
+          margin-top: 6px;
           padding: 5px 4px;
-          border-top: 1px dashed #000;
           border-bottom: 1px dashed #000;
           text-align: center;
-          font-size: 12px;
-          font-weight: 800;
           line-height: 1.35;
         ">
-          ${activeBanner}
+          ${extraLinesHtml}
         </div>
       `
       : "";
@@ -460,7 +535,7 @@ export default function MiniPrintModal({
                 .join("")}
             </div>
           </div>
-          ${bannerBlock}
+          ${extraBoxBlock}
           <div class="slip-footer">Developed by Rakib Hasan</div>
         </div>
         <script>
@@ -504,7 +579,7 @@ export default function MiniPrintModal({
             text: textToShare,
             files: [file],
           });
-          setShareFeedback("স্লিপের ছবি ও কাস্টম বার্তা শেয়ার মেনুতে পাঠানো হয়েছে।");
+          setShareFeedback("স্লিপের ছবি শেয়ার মেনুতে পাঠানো হয়েছে।");
           return;
         }
 
@@ -575,6 +650,44 @@ export default function MiniPrintModal({
               );
             })}
           </div>
+        </div>
+
+        {/* পদ নির্বাচন ও ব্যক্তির নাম */}
+        <div className="mb-4 rounded-2xl border border-teal-200/90 bg-teal-50/55 p-3">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-teal-950">
+              <UserCheck className="h-3.5 w-3.5 text-teal-700" />
+              <span>পদ ও ব্যক্তির নাম (সেভ থাকবে):</span>
+            </span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5 mb-2.5">
+            {ROLE_OPTIONS.map((role) => {
+              const selected = candidateRole === role.id;
+              return (
+                <button
+                  key={role.id}
+                  type="button"
+                  onClick={() => handleSelectRole(role.id)}
+                  className={`py-1.5 px-2 rounded-xl text-[11px] font-extrabold border transition cursor-pointer ${
+                    selected
+                      ? "bg-teal-800 text-white border-teal-800 shadow-2xs"
+                      : "bg-white text-slate-700 border-teal-200 hover:bg-teal-100/60"
+                  }`}
+                >
+                  {role.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <input
+            type="text"
+            value={candidateName}
+            onChange={(e) => handleCandidateNameChange(e.target.value)}
+            placeholder={`${activeRoleTitle}-এর নাম লিখুন...`}
+            className="w-full rounded-xl border border-teal-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 placeholder-slate-400 focus:border-teal-700 focus:outline-none"
+          />
         </div>
 
         {/* কাস্টম স্লোগান / বার্তা সেকশন */}
@@ -739,10 +852,15 @@ export default function MiniPrintModal({
               </div>
             </div>
 
-            {activeBanner && (
-              <p className="py-1.5 px-1 border-b border-dashed border-slate-400 text-center text-xs font-extrabold leading-snug text-black">
-                {activeBanner}
-              </p>
+            {(activeCandidateLine || activeBanner) && (
+              <div className="py-1.5 px-1 border-b border-dashed border-slate-400 text-center leading-snug text-black space-y-0.5">
+                {activeCandidateLine && (
+                  <p className="text-[11px] font-extrabold">{activeCandidateLine}</p>
+                )}
+                {activeBanner && (
+                  <p className="text-xs font-extrabold">{activeBanner}</p>
+                )}
+              </div>
             )}
 
             <p className="mt-2 text-center text-[10px] text-slate-600">

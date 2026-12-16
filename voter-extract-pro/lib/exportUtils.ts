@@ -1,7 +1,7 @@
 import * as XLSX from "xlsx";
-import { VoterRecord } from "@/types/voter";
+import { VoterWithSource } from "@/app/page";
 
-export function downloadAsExcel(voters: VoterRecord[], fileName: string) {
+export function downloadAsExcel(voters: VoterWithSource[], fileName: string) {
   const rows = voters.map((v) => ({
     "ক্রমিক নং": v.serial,
     "ভোটারের নাম": v.name,
@@ -11,6 +11,8 @@ export function downloadAsExcel(voters: VoterRecord[], fileName: string) {
     "পেশা": v.occupation,
     "জন্ম তারিখ": v.dob,
     "ঠিকানা": v.address,
+    "সিরিয়াল দেওয়া হয়েছে": v.isSerialGiven ? "হ্যাঁ" : "না",
+    "গুরুত্বপূর্ণ (Star)": v.isStarred ? "হ্যাঁ" : "না",
   }));
 
   const worksheet = XLSX.utils.json_to_sheet(rows);
@@ -19,7 +21,7 @@ export function downloadAsExcel(voters: VoterRecord[], fileName: string) {
   XLSX.writeFile(workbook, `${fileName}_voters.xlsx`);
 }
 
-export function downloadAsCSV(voters: VoterRecord[], fileName: string) {
+export function downloadAsCSV(voters: VoterWithSource[], fileName: string) {
   const rows = voters.map((v) => ({
     Serial: v.serial,
     Name: v.name,
@@ -29,6 +31,8 @@ export function downloadAsCSV(voters: VoterRecord[], fileName: string) {
     Occupation: v.occupation,
     DOB: v.dob,
     Address: v.address,
+    Serial_Given: v.isSerialGiven ? "Yes" : "No",
+    Starred: v.isStarred ? "Yes" : "No",
   }));
 
   const worksheet = XLSX.utils.json_to_sheet(rows);
@@ -39,4 +43,5 @@ export function downloadAsCSV(voters: VoterRecord[], fileName: string) {
   a.href = url;
   a.download = `${fileName}_voters.csv`;
   a.click();
+  URL.revokeObjectURL(url);
 }

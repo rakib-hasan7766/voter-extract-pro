@@ -99,7 +99,7 @@ export default function HomePage() {
       setError(null);
       return true;
     }
-    setError("ভুল অ্যাডমিন পিন! আপনি শুধুমাত্র সার্চ প্যানেল দেখতে ও সিরিয়াল মার্ক করতে পারবেন।");
+    setError("ভুল অ্যাডমিন পিন! আপনি শুধুমাত্র সার্চ প্যানেল দেখতে ও সিরিয়াল/স্টার মার্ক করতে পারবেন।");
     return false;
   };
 
@@ -222,7 +222,7 @@ export default function HomePage() {
     setAreas((prev) => [...prev, newArea]);
     setActiveAreaId(newArea.id);
     setError(null);
-    pushSingleAreaToCloud(newArea);
+    void pushSingleAreaToCloud(newArea);
   };
 
   const handleRenameArea = (areaId: string, newName: string) => {
@@ -232,7 +232,7 @@ export default function HomePage() {
     setAreas((prev) => {
       const next = prev.map((a) => (a.id === areaId ? { ...a, name: trimmed } : a));
       const target = next.find((a) => a.id === areaId);
-      if (target) pushSingleAreaToCloud(target);
+      if (target) void pushSingleAreaToCloud(target);
       return next;
     });
   };
@@ -377,7 +377,7 @@ export default function HomePage() {
         voters: remainingVoters,
         rawText: remainingFiles.length === 0 ? "" : area.rawText,
       };
-      pushSingleAreaToCloud(nextArea);
+      void pushSingleAreaToCloud(nextArea);
       return nextArea;
     });
     setError(null);
@@ -390,27 +390,67 @@ export default function HomePage() {
         ...area,
         voters: area.voters.filter((v) => v._uid !== uid),
       };
-      pushSingleAreaToCloud(nextArea);
+      void pushSingleAreaToCloud(nextArea);
       return nextArea;
     });
   };
 
+  // Star (★) মার্ক যে-ই করুক (Admin বা User), সাথে সাথে ক্লাউড ও লোকাল স্টোরেজে সিঙ্ক হবে
   const handleToggleStar = (uid: string) => {
-    updateActiveArea((area) => ({
-      ...area,
-      voters: area.voters.map((v) =>
-        v._uid === uid ? { ...v, isStarred: !v.isStarred } : v
-      ),
-    }));
+    setAreas((prev) => {
+      let updatedAreaToSync: AreaWorkspace | null = null;
+      const nextAreas = prev.map((area) => {
+        if (area.id !== activeArea.id) return area;
+        const nextArea: AreaWorkspace = {
+          ...area,
+          voters: area.voters.map((v) =>
+            v._uid === uid ? { ...v, isStarred: !v.isStarred } : v
+          ),
+        };
+        updatedAreaToSync = nextArea;
+        return nextArea;
+      });
+
+      if (updatedAreaToSync) {
+        void saveVoterSession({
+          areas: nextAreas,
+          activeAreaId: activeArea.id,
+          updatedAt: Date.now(),
+        });
+        void pushSingleAreaToCloud(updatedAreaToSync);
+      }
+
+      return nextAreas;
+    });
   };
 
+  // ✓ সিরিয়াল দেওয়া হয়েছে মার্ক যে-ই করুক (Admin বা User), সাথে সাথে ক্লাউড ও লোকাল স্টোরেজে সিঙ্ক হবে
   const handleToggleSerialGiven = (uid: string) => {
-    updateActiveArea((area) => ({
-      ...area,
-      voters: area.voters.map((v) =>
-        v._uid === uid ? { ...v, isSerialGiven: !v.isSerialGiven } : v
-      ),
-    }));
+    setAreas((prev) => {
+      let updatedAreaToSync: AreaWorkspace | null = null;
+      const nextAreas = prev.map((area) => {
+        if (area.id !== activeArea.id) return area;
+        const nextArea: AreaWorkspace = {
+          ...area,
+          voters: area.voters.map((v) =>
+            v._uid === uid ? { ...v, isSerialGiven: !v.isSerialGiven } : v
+          ),
+        };
+        updatedAreaToSync = nextArea;
+        return nextArea;
+      });
+
+      if (updatedAreaToSync) {
+        void saveVoterSession({
+          areas: nextAreas,
+          activeAreaId: activeArea.id,
+          updatedAt: Date.now(),
+        });
+        void pushSingleAreaToCloud(updatedAreaToSync);
+      }
+
+      return nextAreas;
+    });
   };
 
   const handleClearCurrentArea = () => {
@@ -422,7 +462,7 @@ export default function HomePage() {
         loadedFiles: [],
         rawText: "",
       };
-      pushSingleAreaToCloud(cleared);
+      void pushSingleAreaToCloud(cleared);
       return cleared;
     });
     setError(null);

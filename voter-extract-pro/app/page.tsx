@@ -23,9 +23,10 @@ export type VoterWithSource = VoterRecord & {
 
 const PIN_STORAGE_KEY = "voter_extract_app_pin";
 
-function createDefaultArea(index = 1): AreaWorkspace {
+function createDefaultArea(index = 1, uniqueSuffix?: string): AreaWorkspace {
+  const idPart = uniqueSuffix ? `${index}_${uniqueSuffix}` : `${index}`;
   return {
-    id: `area_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    id: `area_${idPart}`,
     name: `এলাকা ${index}`,
     voters: [],
     loadedFiles: [],
@@ -124,7 +125,8 @@ export default function HomePage() {
 
   // নতুন এলাকা তৈরি করে সেই এলাকায় কাজ শুরু করা
   const handleAddArea = () => {
-    const newArea = createDefaultArea(areas.length + 1);
+    const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const newArea = createDefaultArea(areas.length + 1, suffix);
     setAreas((prev) => [...prev, newArea]);
     setActiveAreaId(newArea.id);
     setError(null);
@@ -190,6 +192,7 @@ export default function HomePage() {
     let mergedVoters: VoterWithSource[] = append ? [...voters] : [];
     let updatedFileNames = append ? [...loadedFiles] : [];
     let combinedRawText = append ? rawText : "";
+    const batchStamp = Date.now();
 
     try {
       for (let i = 0; i < validFiles.length; i++) {
@@ -220,7 +223,7 @@ export default function HomePage() {
           }
           mergedVoters.push({
             ...newVoter,
-            _uid: `${activeArea.id}-${currentFile.name}-${newVoter.voterNo}-${newVoter.serial}-${Date.now()}-${vIdx}`,
+            _uid: `${activeArea.id}-${currentFile.name}-${newVoter.voterNo}-${newVoter.serial}-${batchStamp}-${vIdx}`,
             sourceFile: currentFile.name,
             isStarred: false,
           });

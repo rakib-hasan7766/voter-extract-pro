@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import { Sparkles, AlertCircle, FileText, Loader2 } from "lucide-react";
+import { Sparkles, AlertCircle, FileText, Loader2, ShieldCheck } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import UploadZone from "@/components/UploadZone";
 import VoterSearchDashboard from "@/components/VoterSearchDashboard";
@@ -26,7 +26,7 @@ export type VoterWithSource = VoterRecord & {
 };
 
 const PIN_STORAGE_KEY = "voter_extract_app_pin";
-const ADMIN_PIN = process.env.NEXT_PUBLIC_ADMIN_PIN || "2026";
+const ADMIN_PIN = (process.env.NEXT_PUBLIC_ADMIN_PIN || "2026").trim();
 const ADMIN_AUTH_KEY = "voter_extract_admin_verified";
 
 function createDefaultArea(index = 1, uniqueSuffix?: string): AreaWorkspace {
@@ -78,6 +78,7 @@ export default function HomePage() {
     if (entered && entered.trim() === ADMIN_PIN) {
       window.localStorage.setItem(ADMIN_AUTH_KEY, "true");
       setIsAdmin(true);
+      setError(null);
       return true;
     }
     setError("ভুল অ্যাডমিন পিন! আপনি শুধুমাত্র ডেটা দেখতে, সার্চ করতে ও সিরিয়াল মার্ক করতে পারবেন।");
@@ -438,29 +439,53 @@ export default function HomePage() {
           <>
             {voters.length === 0 && loadedFiles.length === 0 && (
               <>
-                <div className="text-center max-w-2xl mx-auto pt-8 sm:pt-14 mb-8 sm:mb-10">
-                  <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-900 text-emerald-100 text-xs font-semibold shadow-sm mb-4">
-                    <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-                    <span>মাল্টি-ফরম্যাট বাংলা ভোটার সার্চ ও ডেটা ফাইন্ডার</span>
+                {isAdmin ? (
+                  <>
+                    <div className="text-center max-w-2xl mx-auto pt-8 sm:pt-14 mb-8 sm:mb-10">
+                      <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-900 text-emerald-100 text-xs font-semibold shadow-sm mb-4">
+                        <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                        <span>মাল্টি-ফরম্যাট বাংলা ভোটার সার্চ ও ডেটা ফাইন্ডার</span>
+                      </div>
+
+                      <h1 className="text-2xl sm:text-5xl font-extrabold text-slate-900 leading-tight mb-3 sm:mb-4">
+                        PDF, Excel বা Word থেকে যেকোনো{" "}
+                        <span className="bg-gradient-to-r from-emerald-700 to-teal-700 bg-clip-text text-transparent">
+                          মানুষের তথ্য খুঁজুন
+                        </span>
+                      </h1>
+
+                      <p className="text-slate-700 text-sm sm:text-lg leading-relaxed">
+                        ভোটার তালিকার PDF, ছবি, Excel অথবা Word (.docx) ফাইল একসাথে আপলোড করুন। প্রতিটি এলাকার ফাইল আলাদা ট্যাবে সুরক্ষিত থাকবে।
+                      </p>
+                    </div>
+
+                    <UploadZone
+                      onFilesSelect={(files) => handleFilesProcess(files, false)}
+                      status={status}
+                      fileName={activeFileLabel}
+                    />
+                  </>
+                ) : (
+                  <div className="max-w-2xl mx-auto mt-10 rounded-3xl border border-emerald-300 bg-white/95 p-7 text-center shadow-md">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold mb-3">
+                      <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />
+                      <span>শেয়ার্ড ভোটার ড্যাশবোর্ড</span>
+                    </div>
+                    <h2 className="text-lg sm:text-xl font-extrabold text-emerald-950 mb-1.5">
+                      অ্যাডমিনের আপলোড করা ভোটার লিস্ট এখানে দেখাবে
+                    </h2>
+                    <p className="text-xs sm:text-sm text-slate-600 mb-5">
+                      আপনার আলাদা করে কোনো ফাইল আপলোড করতে হবে না। লিস্ট যুক্ত হলে সরাসরি সার্চ, ফ্যামিলি ট্রি ও সিরিয়াল মার্ক করতে পারবেন।
+                    </p>
+                    <button
+                      type="button"
+                      onClick={ensureAdminAccess}
+                      className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition cursor-pointer"
+                    >
+                      অ্যাডমিন পিন দিয়ে লগইন করুন
+                    </button>
                   </div>
-
-                  <h1 className="text-2xl sm:text-5xl font-extrabold text-slate-900 leading-tight mb-3 sm:mb-4">
-                    PDF, Excel বা Word থেকে যেকোনো{" "}
-                    <span className="bg-gradient-to-r from-emerald-700 to-teal-700 bg-clip-text text-transparent">
-                      মানুষের তথ্য খুঁজুন
-                    </span>
-                  </h1>
-
-                  <p className="text-slate-700 text-sm sm:text-lg leading-relaxed">
-                    ভোটার তালিকার PDF, ছবি, Excel অথবা Word (.docx) ফাইল একসাথে আপলোড করুন। প্রতিটি এলাকার ফাইল আলাদা ট্যাবে সুরক্ষিত থাকবে।
-                  </p>
-                </div>
-
-                <UploadZone
-                  onFilesSelect={(files) => handleFilesProcess(files, false)}
-                  status={status}
-                  fileName={activeFileLabel}
-                />
+                )}
               </>
             )}
 
@@ -471,7 +496,7 @@ export default function HomePage() {
               </div>
             )}
 
-            {(voters.length > 0 || loadedFiles.length > 0 || areas.length > 1) && (
+            {(voters.length > 0 || loadedFiles.length > 0 || areas.length > 1 || !isAdmin) && (
               <VoterSearchDashboard
                 voters={voters}
                 loadedFiles={loadedFiles}

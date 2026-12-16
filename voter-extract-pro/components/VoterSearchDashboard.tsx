@@ -11,7 +11,6 @@ import {
   MapPin,
   Calendar,
   Briefcase,
-  Hash,
   Users,
   User,
   FilePlus2,
@@ -1026,19 +1025,15 @@ export default function VoterSearchDashboard({
                           >
                             {voter.name}
                           </h3>
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                            <div className="inline-flex items-center gap-1 rounded-md border border-emerald-300/80 bg-white px-2 py-0.5 text-[11px] sm:text-xs font-mono font-bold text-emerald-800 shadow-2xs">
-                              <Hash className="h-3 w-3 text-emerald-600 shrink-0" />
-                              <span>ভোটার নং: {voter.voterNo}</span>
-                            </div>
 
-                            {rawQuery && isFuzzy && (
+                          {rawQuery && isFuzzy && (
+                            <div className="mt-1">
                               <span className="inline-flex items-center gap-1 rounded-md border border-teal-300 bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-800">
                                 <Sparkles className="h-2.5 w-2.5 text-teal-600" />
                                 কাছাকাছি মিল
                               </span>
-                            )}
-                          </div>
+                            </div>
+                          )}
                         </div>
                       </div>
 
@@ -1372,9 +1367,6 @@ export default function VoterSearchDashboard({
                           <h4 className="text-sm sm:text-base font-extrabold text-slate-900 break-words">
                             {v.name}
                           </h4>
-                          <p className="text-[11px] font-mono font-semibold text-emerald-800 mt-0.5">
-                            ভোটার নং: {v.voterNo}
-                          </p>
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">

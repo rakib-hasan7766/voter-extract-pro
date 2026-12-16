@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
-import { AlertCircle, FileText, Loader2 } from "lucide-react";
+import { useState, useEffect, useMemo, useRef } from "react";
+import { AlertCircle, FileText, Loader2, ShieldCheck, X, Lock } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import UploadZone from "@/components/UploadZone";
 import VoterSearchDashboard from "@/components/VoterSearchDashboard";
@@ -29,6 +29,7 @@ const PIN_STORAGE_KEY = "voter_extract_app_pin";
 const ADMIN_PIN = (process.env.NEXT_PUBLIC_ADMIN_PIN || "2026").trim();
 const ADMIN_SESSION_EXPIRY_KEY = "voter_extract_admin_expiry";
 const ADMIN_SESSION_DURATION_MS = 10 * 60 * 1000; // ১০ মিনিট
+const AUTO_REFRESH_INTERVAL_MS = 15 * 1000; // প্রতি ১৫ সেকেন্ডে অটো সিঙ্ক
 
 function createDefaultArea(index = 1, uniqueSuffix?: string): AreaWorkspace {
   const idPart = uniqueSuffix ? `${index}_${uniqueSuffix}` : `${index}`;
@@ -46,6 +47,11 @@ export default function HomePage() {
   const [areas, setAreas] = useState<AreaWorkspace[]>([initialArea]);
   const [activeAreaId, setActiveAreaId] = useState<string>(initialArea.id);
 
+  const areasRef = useRef<AreaWorkspace[]>(areas);
+  const activeAreaIdRef = useRef<string>(activeAreaId);
+  areasRef.current = areas;
+  activeAreaIdRef.current = activeAreaId;
+
   const [activeFileLabel, setActiveFileLabel] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [isRestoring, setIsRestoring] = useState<boolean>(true);
@@ -57,6 +63,12 @@ export default function HomePage() {
     totalPages: 0,
     message: "",
   });
+
+  // সুন্দর Admin PIN Modal স্টেট
+  const [showAdminPinModal, setShowAdminPinModal] = useState<boolean>(false);
+  const [adminPinInput, setAdminPinInput] = useState<string>("");
+  const [adminPinError, setAdminPinError] = useState<string | null>(null);
+  const pendingAdminActionRef = useRef<(() => void) | null>(null);
 
   // প্রাইভেসি পিন লক স্টেট
   const [savedPin, setSavedPin] = useState<string | null>(null);
@@ -83,24 +95,80 @@ export default function HomePage() {
     return false;
   };
 
-  const ensureAdminAccess = (): boolean => {
+  // অ্যাডমিন অ্যাকশন গার্ড: সেশন থাকলে সাথে সাথে চলবে, নাহলে সুন্দর PIN Modal খুলবে
+  const runWithAdmin = (action: () => void) => {
     if (checkAdminValid()) {
       setIsAdmin(true);
-      return true;
+      action();
+      return;
     }
-    if (typeof window === "undefined") return false;
-    const entered = window.prompt(
-      "অ্যাডমিন পিন দিন (সফল হলে ১০ মিনিট পর্যন্ত সক্রিয় থাকবে):"
-    );
-    if (entered && entered.trim() === ADMIN_PIN) {
+    pendingAdminActionRef.current = action;
+    setAdminPinInput("");
+    setAdminPinError(null);
+    setShowAdminPinModal(true);
+  };
+
+  const handleConfirmAdminPin = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (adminPinInput.trim() === ADMIN_PIN) {
       const nextExpiry = Date.now() + ADMIN_SESSION_DURATION_MS;
-      window.localStorage.setItem(ADMIN_SESSION_EXPIRY_KEY, String(nextExpiry));
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(ADMIN_SESSION_EXPIRY_KEY, String(nextExpiry));
+      }
       setIsAdmin(true);
+      setShowAdminPinModal(false);
+      setAdminPinInput("");
+      setAdminPinError(null);
       setError(null);
-      return true;
+
+      const actionToRun = pendingAdminActionRef.current;
+      pendingAdminActionRef.current = null;
+      if (actionToRun) {
+        actionToRun();
+      }
+    } else {
+      setAdminPinError("ভুল অ্যাডমিন পিন! সঠিক পিন দিন।");
     }
-    setError("ভুল অ্যাডমিন পিন! আপনি শুধুমাত্র সার্চ প্যানেল দেখতে ও সিরিয়াল/স্টার মার্ক করতে পারবেন।");
-    return false;
+  };
+
+  // ক্লাউড থেকে লেটেস্ট ডেটা এনে অটো রিফ্রেশ / সিঙ্ক করা
+  const syncFromCloudQuietly = async () => {
+    const cloudAreas = await pullAllAreasFromCloud();
+    if (!cloudAreas || cloudAreas.length === 0) return;
+
+    const currentAreas = areasRef.current;
+    const currentActiveId = activeAreaIdRef.current;
+
+    const hasChanged =
+      JSON.stringify(
+        currentAreas.map((a) => ({
+          id: a.id,
+          name: a.name,
+          filesCount: a.loadedFiles.length,
+          votersMeta: a.voters.map((v) => `${v._uid}:${v.isStarred ? 1 : 0}:${v.isSerialGiven ? 1 : 0}`),
+        }))
+      ) !==
+      JSON.stringify(
+        cloudAreas.map((a) => ({
+          id: a.id,
+          name: a.name,
+          filesCount: a.loadedFiles.length,
+          votersMeta: a.voters.map((v) => `${v._uid}:${v.isStarred ? 1 : 0}:${v.isSerialGiven ? 1 : 0}`),
+        }))
+      );
+
+    if (hasChanged) {
+      setAreas(cloudAreas);
+      const nextActiveId = cloudAreas.some((a) => a.id === currentActiveId)
+        ? currentActiveId
+        : cloudAreas[0].id;
+      setActiveAreaId(nextActiveId);
+      void saveVoterSession({
+        areas: cloudAreas,
+        activeAreaId: nextActiveId,
+        updatedAt: Date.now(),
+      });
+    }
   };
 
   // প্রতি ১০ সেকেন্ডে অ্যাডমিন সেশনের মেয়াদ শেষ হয়েছে কি না চেক করা
@@ -111,6 +179,28 @@ export default function HomePage() {
       }
     }, 10000);
     return () => clearInterval(interval);
+  }, []);
+
+  // অটো রিফ্রেশ (প্রতি ১৫ সেকেন্ডে + ব্রাউজার ট্যাবে ফিরলে)
+  useEffect(() => {
+    const refreshTimer = setInterval(() => {
+      void syncFromCloudQuietly();
+    }, AUTO_REFRESH_INTERVAL_MS);
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        void syncFromCloudQuietly();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+    window.addEventListener("focus", handleVisibilityOrFocus);
+
+    return () => {
+      clearInterval(refreshTimer);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+    };
   }, []);
 
   // ০. অফলাইন সাপোর্টের জন্য Service Worker রেজিস্টার করা
@@ -149,7 +239,7 @@ export default function HomePage() {
             ? localSaved.activeAreaId
             : cloudAreas[0].id;
         setActiveAreaId(preferredId);
-        saveVoterSession({
+        void saveVoterSession({
           areas: cloudAreas,
           activeAreaId: preferredId,
           updatedAt: Date.now(),
@@ -171,9 +261,9 @@ export default function HomePage() {
           const next = exists
             ? prev.map((a) => (a.id === remoteArea.id ? remoteArea : a))
             : [...prev, remoteArea];
-          saveVoterSession({
+          void saveVoterSession({
             areas: next,
-            activeAreaId,
+            activeAreaId: activeAreaIdRef.current,
             updatedAt: Date.now(),
           });
           return next;
@@ -196,62 +286,66 @@ export default function HomePage() {
         (a) => a.voters.length > 0 || a.loadedFiles.length > 0
       );
       if (!hasAnyData && areas.length === 1) {
-        clearVoterSession();
+        void clearVoterSession();
       } else {
-        saveVoterSession({
+        void saveVoterSession({
           areas,
           activeAreaId,
           updatedAt: Date.now(),
         });
       }
-    }, 300);
+    }, 200);
 
     return () => clearTimeout(timer);
   }, [areas, activeAreaId, isRestoring]);
 
   const updateActiveArea = (updater: (area: AreaWorkspace) => AreaWorkspace) => {
+    const targetId = activeAreaIdRef.current;
     setAreas((prev) =>
-      prev.map((a) => (a.id === activeArea.id ? updater(a) : a))
+      prev.map((a) => (a.id === targetId ? updater(a) : a))
     );
   };
 
   const handleAddArea = () => {
-    if (!ensureAdminAccess()) return;
-    const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    const newArea = createDefaultArea(areas.length + 1, suffix);
-    setAreas((prev) => [...prev, newArea]);
-    setActiveAreaId(newArea.id);
-    setError(null);
-    void pushSingleAreaToCloud(newArea);
+    runWithAdmin(() => {
+      const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const newArea = createDefaultArea(areasRef.current.length + 1, suffix);
+      setAreas((prev) => [...prev, newArea]);
+      setActiveAreaId(newArea.id);
+      setError(null);
+      void pushSingleAreaToCloud(newArea);
+    });
   };
 
   const handleRenameArea = (areaId: string, newName: string) => {
-    if (!ensureAdminAccess()) return;
-    const trimmed = newName.trim();
-    if (!trimmed) return;
-    setAreas((prev) => {
-      const next = prev.map((a) => (a.id === areaId ? { ...a, name: trimmed } : a));
+    runWithAdmin(() => {
+      const trimmed = newName.trim();
+      if (!trimmed) return;
+      const next = areasRef.current.map((a) =>
+        a.id === areaId ? { ...a, name: trimmed } : a
+      );
+      setAreas(next);
       const target = next.find((a) => a.id === areaId);
       if (target) void pushSingleAreaToCloud(target);
-      return next;
     });
   };
 
   const handleDeleteArea = (areaId: string) => {
-    if (!ensureAdminAccess()) return;
-    setAreas((prev) => {
-      const filtered = prev.filter((a) => a.id !== areaId);
-      if (filtered.length === 0) {
-        const fresh = createDefaultArea(1);
-        setActiveAreaId(fresh.id);
-        return [fresh];
-      }
-      if (activeAreaId === areaId) {
-        setActiveAreaId(filtered[0].id);
-      }
-      return filtered;
+    runWithAdmin(() => {
+      setAreas((prev) => {
+        const filtered = prev.filter((a) => a.id !== areaId);
+        if (filtered.length === 0) {
+          const fresh = createDefaultArea(1);
+          setActiveAreaId(fresh.id);
+          return [fresh];
+        }
+        if (activeAreaIdRef.current === areaId) {
+          setActiveAreaId(filtered[0].id);
+        }
+        return filtered;
+      });
+      setError(null);
     });
-    setError(null);
   };
 
   const handleSavePin = (newPin: string) => {
@@ -265,9 +359,7 @@ export default function HomePage() {
     setIsLocked(false);
   };
 
-  const handleFilesProcess = async (files: File[], append = false) => {
-    if (!ensureAdminAccess()) return;
-
+  const processFilesInternal = async (files: File[], append = false) => {
     const validFiles = files.filter((f) => {
       const name = f.name.toLowerCase();
       return (
@@ -287,9 +379,12 @@ export default function HomePage() {
 
     setError(null);
 
-    let mergedVoters: VoterWithSource[] = append ? [...voters] : [];
-    let updatedFileNames = append ? [...loadedFiles] : [];
-    let combinedRawText = append ? rawText : "";
+    const currentAreaSnapshot =
+      areasRef.current.find((a) => a.id === activeAreaIdRef.current) || areasRef.current[0];
+
+    let mergedVoters: VoterWithSource[] = append ? [...currentAreaSnapshot.voters] : [];
+    let updatedFileNames = append ? [...currentAreaSnapshot.loadedFiles] : [];
+    let combinedRawText = append ? currentAreaSnapshot.rawText : "";
     const batchStamp = Date.now();
 
     try {
@@ -321,7 +416,7 @@ export default function HomePage() {
           }
           mergedVoters.push({
             ...newVoter,
-            _uid: `${activeArea.id}-${currentFile.name}-${newVoter.voterNo}-${newVoter.serial}-${batchStamp}-${vIdx}`,
+            _uid: `${currentAreaSnapshot.id}-${currentFile.name}-${newVoter.voterNo}-${newVoter.serial}-${batchStamp}-${vIdx}`,
             sourceFile: currentFile.name,
             isStarred: false,
             isSerialGiven: false,
@@ -350,7 +445,7 @@ export default function HomePage() {
         );
       } else {
         await pushSingleAreaToCloud({
-          ...activeArea,
+          ...currentAreaSnapshot,
           voters: mergedVoters,
           loadedFiles: updatedFileNames,
           rawText: combinedRawText,
@@ -366,106 +461,112 @@ export default function HomePage() {
     }
   };
 
-  const handleRemoveFile = (fileNameToRemove: string) => {
-    if (!ensureAdminAccess()) return;
-    updateActiveArea((area) => {
-      const remainingFiles = area.loadedFiles.filter((f) => f !== fileNameToRemove);
-      const remainingVoters = area.voters.filter((v) => v.sourceFile !== fileNameToRemove);
-      const nextArea: AreaWorkspace = {
-        ...area,
-        loadedFiles: remainingFiles,
-        voters: remainingVoters,
-        rawText: remainingFiles.length === 0 ? "" : area.rawText,
-      };
-      void pushSingleAreaToCloud(nextArea);
-      return nextArea;
+  const handleFilesProcess = async (files: File[], append = false) => {
+    runWithAdmin(() => {
+      void processFilesInternal(files, append);
     });
-    setError(null);
+  };
+
+  const handleRemoveFile = (fileNameToRemove: string) => {
+    runWithAdmin(() => {
+      updateActiveArea((area) => {
+        const remainingFiles = area.loadedFiles.filter((f) => f !== fileNameToRemove);
+        const remainingVoters = area.voters.filter((v) => v.sourceFile !== fileNameToRemove);
+        const nextArea: AreaWorkspace = {
+          ...area,
+          loadedFiles: remainingFiles,
+          voters: remainingVoters,
+          rawText: remainingFiles.length === 0 ? "" : area.rawText,
+        };
+        void pushSingleAreaToCloud(nextArea);
+        return nextArea;
+      });
+      setError(null);
+    });
   };
 
   const handleRemoveVoter = (uid: string) => {
-    if (!ensureAdminAccess()) return;
-    updateActiveArea((area) => {
-      const nextArea: AreaWorkspace = {
-        ...area,
-        voters: area.voters.filter((v) => v._uid !== uid),
-      };
-      void pushSingleAreaToCloud(nextArea);
-      return nextArea;
+    runWithAdmin(() => {
+      updateActiveArea((area) => {
+        const nextArea: AreaWorkspace = {
+          ...area,
+          voters: area.voters.filter((v) => v._uid !== uid),
+        };
+        void pushSingleAreaToCloud(nextArea);
+        return nextArea;
+      });
     });
   };
 
-  // Star (★) মার্ক যে-ই করুক (Admin বা User), সাথে সাথে ক্লাউড ও লোকাল স্টোরেজে সিঙ্ক হবে
+  // সাথে সাথে UI আপডেট এবং ব্যাকগ্রাউন্ডে ক্লাউড + লোকাল সিঙ্ক
   const handleToggleStar = (uid: string) => {
-    setAreas((prev) => {
-      let updatedAreaToSync: AreaWorkspace | null = null;
-      const nextAreas = prev.map((area) => {
-        if (area.id !== activeArea.id) return area;
-        const nextArea: AreaWorkspace = {
-          ...area,
-          voters: area.voters.map((v) =>
-            v._uid === uid ? { ...v, isStarred: !v.isStarred } : v
-          ),
-        };
-        updatedAreaToSync = nextArea;
-        return nextArea;
-      });
+    const targetAreaId = activeAreaIdRef.current;
+    let areaToSync: AreaWorkspace | null = null;
 
-      if (updatedAreaToSync) {
-        void saveVoterSession({
-          areas: nextAreas,
-          activeAreaId: activeArea.id,
-          updatedAt: Date.now(),
-        });
-        void pushSingleAreaToCloud(updatedAreaToSync);
-      }
-
-      return nextAreas;
+    const nextAreas = areasRef.current.map((area) => {
+      if (area.id !== targetAreaId) return area;
+      const updatedArea: AreaWorkspace = {
+        ...area,
+        voters: area.voters.map((v) =>
+          v._uid === uid ? { ...v, isStarred: !v.isStarred } : v
+        ),
+      };
+      areaToSync = updatedArea;
+      return updatedArea;
     });
+
+    setAreas(nextAreas);
+    if (areaToSync) {
+      void saveVoterSession({
+        areas: nextAreas,
+        activeAreaId: targetAreaId,
+        updatedAt: Date.now(),
+      });
+      void pushSingleAreaToCloud(areaToSync);
+    }
   };
 
-  // ✓ সিরিয়াল দেওয়া হয়েছে মার্ক যে-ই করুক (Admin বা User), সাথে সাথে ক্লাউড ও লোকাল স্টোরেজে সিঙ্ক হবে
   const handleToggleSerialGiven = (uid: string) => {
-    setAreas((prev) => {
-      let updatedAreaToSync: AreaWorkspace | null = null;
-      const nextAreas = prev.map((area) => {
-        if (area.id !== activeArea.id) return area;
-        const nextArea: AreaWorkspace = {
-          ...area,
-          voters: area.voters.map((v) =>
-            v._uid === uid ? { ...v, isSerialGiven: !v.isSerialGiven } : v
-          ),
-        };
-        updatedAreaToSync = nextArea;
-        return nextArea;
-      });
+    const targetAreaId = activeAreaIdRef.current;
+    let areaToSync: AreaWorkspace | null = null;
 
-      if (updatedAreaToSync) {
-        void saveVoterSession({
-          areas: nextAreas,
-          activeAreaId: activeArea.id,
-          updatedAt: Date.now(),
-        });
-        void pushSingleAreaToCloud(updatedAreaToSync);
-      }
-
-      return nextAreas;
+    const nextAreas = areasRef.current.map((area) => {
+      if (area.id !== targetAreaId) return area;
+      const updatedArea: AreaWorkspace = {
+        ...area,
+        voters: area.voters.map((v) =>
+          v._uid === uid ? { ...v, isSerialGiven: !v.isSerialGiven } : v
+        ),
+      };
+      areaToSync = updatedArea;
+      return updatedArea;
     });
+
+    setAreas(nextAreas);
+    if (areaToSync) {
+      void saveVoterSession({
+        areas: nextAreas,
+        activeAreaId: targetAreaId,
+        updatedAt: Date.now(),
+      });
+      void pushSingleAreaToCloud(areaToSync);
+    }
   };
 
   const handleClearCurrentArea = () => {
-    if (!ensureAdminAccess()) return;
-    updateActiveArea((area) => {
-      const cleared: AreaWorkspace = {
-        ...area,
-        voters: [],
-        loadedFiles: [],
-        rawText: "",
-      };
-      void pushSingleAreaToCloud(cleared);
-      return cleared;
+    runWithAdmin(() => {
+      updateActiveArea((area) => {
+        const cleared: AreaWorkspace = {
+          ...area,
+          voters: [],
+          loadedFiles: [],
+          rawText: "",
+        };
+        void pushSingleAreaToCloud(cleared);
+        return cleared;
+      });
+      setError(null);
     });
-    setError(null);
   };
 
   if (isLocked && savedPin) {
@@ -497,6 +598,81 @@ export default function HomePage() {
           onRemovePin={handleRemovePin}
           onClose={() => setShowPinModal(false)}
         />
+      )}
+
+      {/* আধুনিক Admin PIN পপ-আপ ডিজাইন */}
+      {showAdminPinModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+          <div className="w-full max-w-sm rounded-3xl border border-emerald-200 bg-white p-6 shadow-2xl">
+            <div className="flex items-center justify-between mb-4">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-extrabold">
+                <Lock className="h-3.5 w-3.5 text-emerald-700" />
+                <span>অ্যাডমিন ভেরিফিকেশন</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  pendingAdminActionRef.current = null;
+                  setShowAdminPinModal(false);
+                  setAdminPinError(null);
+                }}
+                className="p-1.5 rounded-xl text-slate-500 hover:bg-slate-100 transition cursor-pointer"
+                aria-label="বন্ধ করুন"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <h3 className="text-lg font-extrabold text-slate-900 mb-1">
+              অ্যাডমিন পিন দিন
+            </h3>
+            <p className="text-xs text-slate-600 mb-4 leading-relaxed">
+              ফাইল আপলোড, এলাকা তৈরি বা ডেটা মুছতে পিন দিন। সঠিক পিন দিলে ১০ মিনিট সক্রিয় থাকবে।
+            </p>
+
+            <form onSubmit={handleConfirmAdminPin} className="space-y-3">
+              <input
+                type="password"
+                inputMode="numeric"
+                autoFocus
+                value={adminPinInput}
+                onChange={(e) => {
+                  setAdminPinInput(e.target.value);
+                  if (adminPinError) setAdminPinError(null);
+                }}
+                placeholder="অ্যাডমিন পিন লিখুন"
+                className="w-full rounded-2xl border border-emerald-300 bg-emerald-50/40 px-4 py-3 text-center text-base font-extrabold tracking-widest text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
+              />
+
+              {adminPinError && (
+                <p className="text-xs font-bold text-rose-600 text-center">
+                  {adminPinError}
+                </p>
+              )}
+
+              <div className="flex items-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    pendingAdminActionRef.current = null;
+                    setShowAdminPinModal(false);
+                    setAdminPinError(null);
+                  }}
+                  className="flex-1 rounded-2xl border border-slate-300 bg-white py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+                >
+                  বাতিল
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 py-2.5 text-xs font-extrabold text-white shadow-sm transition cursor-pointer"
+                >
+                  <ShieldCheck className="h-4 w-4" />
+                  <span>কনফার্ম করুন</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       <main className="max-w-7xl mx-auto px-3.5 sm:px-6 pb-16 relative z-10">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import { Sparkles, AlertCircle, FileText, Loader2, ShieldCheck } from "lucide-react";
+import { AlertCircle, FileText, Loader2 } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import UploadZone from "@/components/UploadZone";
 import VoterSearchDashboard from "@/components/VoterSearchDashboard";
@@ -27,7 +27,8 @@ export type VoterWithSource = VoterRecord & {
 
 const PIN_STORAGE_KEY = "voter_extract_app_pin";
 const ADMIN_PIN = (process.env.NEXT_PUBLIC_ADMIN_PIN || "2026").trim();
-const ADMIN_AUTH_KEY = "voter_extract_admin_verified";
+const ADMIN_SESSION_EXPIRY_KEY = "voter_extract_admin_expiry";
+const ADMIN_SESSION_DURATION_MS = 10 * 60 * 1000; // ১০ মিনিট
 
 function createDefaultArea(index = 1, uniqueSuffix?: string): AreaWorkspace {
   const idPart = uniqueSuffix ? `${index}_${uniqueSuffix}` : `${index}`;
@@ -49,6 +50,7 @@ export default function HomePage() {
   const [error, setError] = useState<string | null>(null);
   const [isRestoring, setIsRestoring] = useState<boolean>(true);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
+  const [showUploadBox, setShowUploadBox] = useState<boolean>(false);
   const [status, setStatus] = useState<ProcessingStatus>({
     stage: "idle",
     currentPage: 0,
@@ -69,21 +71,47 @@ export default function HomePage() {
   const loadedFiles = activeArea?.loadedFiles || [];
   const rawText = activeArea?.rawText || "";
 
+  const checkAdminValid = (): boolean => {
+    if (typeof window === "undefined") return false;
+    const rawExpiry = window.localStorage.getItem(ADMIN_SESSION_EXPIRY_KEY);
+    const expiry = rawExpiry ? Number(rawExpiry) : 0;
+    if (expiry > Date.now()) {
+      return true;
+    }
+    window.localStorage.removeItem(ADMIN_SESSION_EXPIRY_KEY);
+    setIsAdmin(false);
+    return false;
+  };
+
   const ensureAdminAccess = (): boolean => {
-    if (isAdmin) return true;
+    if (checkAdminValid()) {
+      setIsAdmin(true);
+      return true;
+    }
     if (typeof window === "undefined") return false;
     const entered = window.prompt(
-      "শুধুমাত্র অ্যাডমিন ফাইল আপলোড, যোগ বা ডিলিট করতে পারবেন। অ্যাডমিন পিন দিন:"
+      "অ্যাডমিন পিন দিন (সফল হলে ১০ মিনিট পর্যন্ত সক্রিয় থাকবে):"
     );
     if (entered && entered.trim() === ADMIN_PIN) {
-      window.localStorage.setItem(ADMIN_AUTH_KEY, "true");
+      const nextExpiry = Date.now() + ADMIN_SESSION_DURATION_MS;
+      window.localStorage.setItem(ADMIN_SESSION_EXPIRY_KEY, String(nextExpiry));
       setIsAdmin(true);
       setError(null);
       return true;
     }
-    setError("ভুল অ্যাডমিন পিন! আপনি শুধুমাত্র ডেটা দেখতে, সার্চ করতে ও সিরিয়াল মার্ক করতে পারবেন।");
+    setError("ভুল অ্যাডমিন পিন! আপনি শুধুমাত্র সার্চ প্যানেল দেখতে ও সিরিয়াল মার্ক করতে পারবেন।");
     return false;
   };
+
+  // প্রতি ১০ সেকেন্ডে অ্যাডমিন সেশনের মেয়াদ শেষ হয়েছে কি না চেক করা
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (!checkAdminValid()) {
+        setShowUploadBox(false);
+      }
+    }, 10000);
+    return () => clearInterval(interval);
+  }, []);
 
   // ০. অফলাইন সাপোর্টের জন্য Service Worker রেজিস্টার করা
   useEffect(() => {
@@ -94,15 +122,13 @@ export default function HomePage() {
     }
   }, []);
 
-  // ১. পিন লক, অ্যাডমিন স্ট্যাটাস, ক্লাউড/লোকাল ডেটা রিস্টোর ও রিয়েলটাইম সিঙ্ক
+  // ১. পিন লক, ১০ মিনিটের অ্যাডমিন সেশন, ক্লাউড/লোকাল ডেটা রিস্টোর ও রিয়েলটাইম সিঙ্ক
   useEffect(() => {
     let mounted = true;
     let unsubscribe = () => {};
 
     if (typeof window !== "undefined") {
-      if (window.localStorage.getItem(ADMIN_AUTH_KEY) === "true") {
-        setIsAdmin(true);
-      }
+      setIsAdmin(checkAdminValid());
       const existingPin = window.localStorage.getItem(PIN_STORAGE_KEY);
       if (existingPin && /^\d{4}$/.test(existingPin)) {
         setSavedPin(existingPin);
@@ -331,6 +357,7 @@ export default function HomePage() {
         });
       }
 
+      setShowUploadBox(false);
       setStatus({ stage: "done", currentPage: 0, totalPages: 0, message: "" });
     } catch (err) {
       console.error(err);
@@ -410,6 +437,9 @@ export default function HomePage() {
     );
   }
 
+  const shouldShowSearchDashboard =
+    !showUploadBox && (voters.length > 0 || loadedFiles.length > 0 || areas.length > 1 || !isAdmin);
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#dff0e7] via-[#eaf5ef] to-[#d9ece3] text-slate-900 relative overflow-x-hidden selection:bg-emerald-700 selection:text-white">
       <div className="pointer-events-none fixed inset-x-0 top-0 h-72 bg-gradient-to-b from-emerald-800/12 to-transparent" />
@@ -437,58 +467,6 @@ export default function HomePage() {
           </div>
         ) : (
           <>
-            {voters.length === 0 && loadedFiles.length === 0 && (
-              <>
-                {isAdmin ? (
-                  <>
-                    <div className="text-center max-w-2xl mx-auto pt-8 sm:pt-14 mb-8 sm:mb-10">
-                      <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-900 text-emerald-100 text-xs font-semibold shadow-sm mb-4">
-                        <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-                        <span>মাল্টি-ফরম্যাট বাংলা ভোটার সার্চ ও ডেটা ফাইন্ডার</span>
-                      </div>
-
-                      <h1 className="text-2xl sm:text-5xl font-extrabold text-slate-900 leading-tight mb-3 sm:mb-4">
-                        PDF, Excel বা Word থেকে যেকোনো{" "}
-                        <span className="bg-gradient-to-r from-emerald-700 to-teal-700 bg-clip-text text-transparent">
-                          মানুষের তথ্য খুঁজুন
-                        </span>
-                      </h1>
-
-                      <p className="text-slate-700 text-sm sm:text-lg leading-relaxed">
-                        ভোটার তালিকার PDF, ছবি, Excel অথবা Word (.docx) ফাইল একসাথে আপলোড করুন। প্রতিটি এলাকার ফাইল আলাদা ট্যাবে সুরক্ষিত থাকবে।
-                      </p>
-                    </div>
-
-                    <UploadZone
-                      onFilesSelect={(files) => handleFilesProcess(files, false)}
-                      status={status}
-                      fileName={activeFileLabel}
-                    />
-                  </>
-                ) : (
-                  <div className="max-w-2xl mx-auto mt-10 rounded-3xl border border-emerald-300 bg-white/95 p-7 text-center shadow-md">
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold mb-3">
-                      <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />
-                      <span>শেয়ার্ড ভোটার ড্যাশবোর্ড</span>
-                    </div>
-                    <h2 className="text-lg sm:text-xl font-extrabold text-emerald-950 mb-1.5">
-                      অ্যাডমিনের আপলোড করা ভোটার লিস্ট এখানে দেখাবে
-                    </h2>
-                    <p className="text-xs sm:text-sm text-slate-600 mb-5">
-                      আপনার আলাদা করে কোনো ফাইল আপলোড করতে হবে না। লিস্ট যুক্ত হলে সরাসরি সার্চ, ফ্যামিলি ট্রি ও সিরিয়াল মার্ক করতে পারবেন।
-                    </p>
-                    <button
-                      type="button"
-                      onClick={ensureAdminAccess}
-                      className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition cursor-pointer"
-                    >
-                      অ্যাডমিন পিন দিয়ে লগইন করুন
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-
             {error && (
               <div className="max-w-3xl mx-auto mt-6 p-4 rounded-xl bg-amber-50 border border-amber-300 flex items-start gap-3 text-amber-900 text-sm shadow-sm">
                 <AlertCircle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
@@ -496,7 +474,7 @@ export default function HomePage() {
               </div>
             )}
 
-            {(voters.length > 0 || loadedFiles.length > 0 || areas.length > 1 || !isAdmin) && (
+            {shouldShowSearchDashboard ? (
               <VoterSearchDashboard
                 voters={voters}
                 loadedFiles={loadedFiles}
@@ -518,6 +496,27 @@ export default function HomePage() {
                 onToggleSerialGiven={handleToggleSerialGiven}
                 onClear={handleClearCurrentArea}
               />
+            ) : (
+              <div className="pt-8 sm:pt-12">
+                <div className="flex items-center justify-between max-w-3xl mx-auto mb-4">
+                  <p className="text-xs font-bold text-emerald-900">
+                    অ্যাডমিন ফাইল আপলোড মোড (১০ মিনিট সক্রিয়)
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setShowUploadBox(false)}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold transition cursor-pointer"
+                  >
+                    ← সার্চ পেজে ফিরুন
+                  </button>
+                </div>
+
+                <UploadZone
+                  onFilesSelect={(files) => handleFilesProcess(files, false)}
+                  status={status}
+                  fileName={activeFileLabel}
+                />
+              </div>
             )}
 
             {rawText && voters.length === 0 && (

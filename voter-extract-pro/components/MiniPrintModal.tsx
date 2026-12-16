@@ -44,6 +44,28 @@ const ROLE_OPTIONS: { id: CandidateRole; label: string; candidateTitle: string }
   { id: "mp", label: "সংসদ সদস্য", candidateTitle: "সংসদ সদস্য পদপ্রার্থী" },
 ];
 
+function drawRoundedPill(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number
+) {
+  const r = Math.min(radius, h / 2, w / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
 export default function MiniPrintModal({
   voter,
   onClose,
@@ -277,8 +299,8 @@ export default function MiniPrintModal({
     const tempCtx = tempCanvas.getContext("2d");
     if (!tempCtx) return null;
 
-    const nameFontSize = Math.max(16, Math.round(24 * effectiveScale));
-    const topBadgeFontSize = Math.max(12, Math.round(16 * effectiveScale));
+    const nameFontSize = Math.max(16, Math.round(23 * effectiveScale));
+    const pillFontSize = Math.max(11, Math.round(14 * effectiveScale));
     const rowFontSize = Math.max(13, Math.round(19 * effectiveScale));
     const bannerFontSize = Math.max(14, Math.round(20 * effectiveScale));
     const footerFontSize = Math.max(11, Math.round(14 * effectiveScale));
@@ -301,19 +323,17 @@ export default function MiniPrintModal({
       return out.length > 0 ? out : [text];
     };
 
+    tempCtx.font = `bold ${pillFontSize}px sans-serif`;
+    const pillPadX = Math.max(12, Math.round(18 * effectiveScale));
+    const pillH = Math.max(20, Math.round(pillFontSize * 1.45));
+    const measuredPillW = tempCtx.measureText(activeCandidateTitle).width + pillPadX * 2;
+    const maxPillW = contentWidth * 0.48;
+    const pillW = Math.min(maxPillW, Math.max(measuredPillW, Math.round(90 * effectiveScale)));
+
     const nameText = voter.name || "নাম নেই";
-    const nameColWidth = Math.max(
-      contentWidth * 0.52,
-      contentWidth - Math.min(contentWidth * 0.44, 230)
-    );
-    const badgeColWidth = contentWidth - nameColWidth - 10;
+    const nameColWidth = Math.max(contentWidth * 0.46, contentWidth - pillW - 10);
 
     const wrappedName = wrapLines(nameText, `bold ${nameFontSize}px sans-serif`, nameColWidth);
-    const wrappedBadge = wrapLines(
-      activeCandidateTitle,
-      `bold ${topBadgeFontSize}px sans-serif`,
-      badgeColWidth
-    );
 
     const wrappedRows = slipLines.map((item) => ({
       lines: wrapLines(
@@ -328,10 +348,8 @@ export default function MiniPrintModal({
       : [];
 
     const topHeight =
-      Math.max(
-        wrappedName.length * (nameFontSize + 8),
-        wrappedBadge.length * (topBadgeFontSize + 6)
-      ) + Math.round(12 * effectiveScale);
+      Math.max(wrappedName.length * (nameFontSize + 8), pillH + 4) +
+      Math.round(12 * effectiveScale);
     const rowsHeight = wrappedRows.reduce(
       (sum, r) => sum + r.lines.length * (rowFontSize + 7) + Math.round(6 * effectiveScale),
       0
@@ -365,13 +383,22 @@ export default function MiniPrintModal({
       y += nameFontSize + 8;
     }
 
-    let by = padding;
-    ctx.textAlign = "right";
-    ctx.font = `bold ${topBadgeFontSize}px sans-serif`;
-    for (const bLine of wrappedBadge) {
-      ctx.fillText(bLine, canvasWidth - padding, by + topBadgeFontSize);
-      by += topBadgeFontSize + 6;
-    }
+    const pillX = canvasWidth - padding - pillW;
+    const pillY = padding + 1;
+    ctx.save();
+    drawRoundedPill(ctx, pillX, pillY, pillW, pillH, pillH / 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.5, 2 * effectiveScale);
+    ctx.strokeStyle = "#000000";
+    ctx.stroke();
+
+    ctx.fillStyle = "#000000";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `bold ${pillFontSize}px sans-serif`;
+    ctx.fillText(activeCandidateTitle, pillX + pillW / 2, pillY + pillH / 2 + 0.5, pillW - 10);
+    ctx.restore();
 
     y = padding + topHeight;
     const topDashY = y;
@@ -406,6 +433,7 @@ export default function MiniPrintModal({
     let rowY = middleStartY + Math.round(4 * effectiveScale);
     ctx.fillStyle = "#000000";
     ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
     ctx.font = `${rowFontSize}px sans-serif`;
     for (const row of wrappedRows) {
       for (const line of row.lines) {
@@ -526,7 +554,7 @@ export default function MiniPrintModal({
           }
           .top-header {
             display: flex;
-            align-items: flex-start;
+            align-items: center;
             justify-content: space-between;
             gap: 6px;
             margin-bottom: ${Math.round(6 * fontScale)}px;
@@ -534,19 +562,22 @@ export default function MiniPrintModal({
             border-bottom: 1px dashed #000;
           }
           .voter-name {
-            font-size: ${(15 * fontScale).toFixed(1)}px;
+            font-size: ${(14.5 * fontScale).toFixed(1)}px;
             font-weight: 900;
             line-height: 1.25;
             word-break: break-word;
             flex: 1;
           }
-          .top-role {
-            font-size: ${(10.5 * fontScale).toFixed(1)}px;
+          .top-role-pill {
+            font-size: ${(9.5 * fontScale).toFixed(1)}px;
             font-weight: 800;
-            line-height: 1.25;
-            text-align: right;
-            max-width: 46%;
-            word-break: break-word;
+            line-height: 1.1;
+            padding: ${(2.5 * fontScale).toFixed(1)}px ${(9 * fontScale).toFixed(1)}px;
+            border: 1.5px solid #000;
+            border-radius: 9999px;
+            white-space: nowrap;
+            background: #ffffff;
+            color: #000000;
           }
           .middle-zone {
             position: relative;
@@ -580,7 +611,7 @@ export default function MiniPrintModal({
         <div class="slip-content">
           <div class="top-header">
             <div class="voter-name">${voter.name || "নাম নেই"}</div>
-            <div class="top-role">${activeCandidateTitle}</div>
+            <div class="top-role-pill">${activeCandidateTitle}</div>
           </div>
           <div class="middle-zone">
             ${watermarkBlock}
@@ -920,19 +951,25 @@ export default function MiniPrintModal({
             style={{ width: `${previewWidthPx}px` }}
             className="shrink-0 bg-white text-black border border-slate-300 rounded-xl p-3.5 shadow-sm transition-all"
           >
-            <div className="flex items-start justify-between gap-2 pb-1.5 border-b border-dashed border-slate-400">
+            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-dashed border-slate-400">
               <p
                 style={{ fontSize: `${Math.max(11, Math.round(14 * effectiveScale))}px` }}
                 className="font-black leading-snug break-words flex-1"
               >
                 {voter.name || "নাম নেই"}
               </p>
-              <p
-                style={{ fontSize: `${Math.max(9.5, Math.round(10.5 * effectiveScale))}px` }}
-                className="font-extrabold leading-tight text-right max-w-[46%] break-words shrink-0"
+              <span
+                style={{
+                  fontSize: `${Math.max(9, Math.round(10 * effectiveScale))}px`,
+                  padding: `${Math.max(2, Math.round(3 * effectiveScale))}px ${Math.max(
+                    8,
+                    Math.round(12 * effectiveScale)
+                  )}px`,
+                }}
+                className="inline-flex items-center justify-center rounded-full border border-black bg-white text-black font-extrabold leading-none whitespace-nowrap shrink-0"
               >
                 {activeCandidateTitle}
-              </p>
+              </span>
             </div>
 
             <div

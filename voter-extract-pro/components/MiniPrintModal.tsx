@@ -29,6 +29,7 @@ interface PrintFieldOptions {
 }
 
 const WATERMARK_STORAGE_KEY = "voter_mini_print_marka_logo_v1";
+const WATERMARK_OPACITY_STORAGE_KEY = "voter_mini_print_marka_opacity_v1";
 const CUSTOM_BANNER_STORAGE_KEY = "voter_mini_print_custom_banner_v1";
 const CUSTOM_BANNER_ENABLED_KEY = "voter_mini_print_custom_banner_enabled_v1";
 
@@ -60,6 +61,14 @@ export default function MiniPrintModal({
       setWatermarkUrl(savedLogo);
     }
 
+    const savedOpacity = window.localStorage.getItem(WATERMARK_OPACITY_STORAGE_KEY);
+    if (savedOpacity !== null) {
+      const parsed = Number(savedOpacity);
+      if (!Number.isNaN(parsed) && parsed >= 0.05 && parsed <= 0.35) {
+        setWatermarkOpacity(parsed);
+      }
+    }
+
     const savedBanner = window.localStorage.getItem(CUSTOM_BANNER_STORAGE_KEY);
     if (savedBanner !== null) {
       setCustomBannerText(savedBanner);
@@ -70,6 +79,15 @@ export default function MiniPrintModal({
       setIsBannerEnabled(savedEnabled === "true");
     }
   }, []);
+
+  const handleOpacityChange = (value: number) => {
+    setWatermarkOpacity(value);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(WATERMARK_OPACITY_STORAGE_KEY, String(value));
+      } catch {}
+    }
+  };
 
   const handleBannerChange = (value: string) => {
     setCustomBannerText(value);
@@ -225,10 +243,11 @@ export default function MiniPrintModal({
       ? wrapLines(activeBanner, "bold 21px sans-serif", contentWidth)
       : [];
 
+    const nameSectionHeight = wrappedName.length * 36 + 16;
     const rowsHeight = wrappedRows.reduce((sum, r) => sum + r.lines.length * 28 + 8, 0);
+    const middleBandHeight = Math.max(120, rowsHeight + 24);
     const bannerHeight = wrappedBanner.length > 0 ? wrappedBanner.length * 30 + 24 : 0;
-    const totalHeight =
-      padding * 2 + wrappedName.length * 36 + rowsHeight + bannerHeight + 62;
+    const totalHeight = padding * 2 + nameSectionHeight + middleBandHeight + bannerHeight + 54;
 
     const canvas = document.createElement("canvas");
     canvas.width = canvasWidth;
@@ -249,52 +268,27 @@ export default function MiniPrintModal({
     }
 
     y += 8;
+    const topDashY = y;
     ctx.beginPath();
     ctx.setLineDash([6, 4]);
-    ctx.moveTo(padding, y);
-    ctx.lineTo(canvasWidth - padding, y);
+    ctx.moveTo(padding, topDashY);
+    ctx.lineTo(canvasWidth - padding, topDashY);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    y += 14;
-    ctx.font = "20px sans-serif";
-    for (const row of wrappedRows) {
-      for (const line of row.lines) {
-        ctx.fillText(line, padding, y + 18);
-        y += 28;
-      }
-      y += 8;
-    }
-
-    if (wrappedBanner.length > 0) {
-      y += 4;
-      ctx.beginPath();
-      ctx.setLineDash([6, 4]);
-      ctx.moveTo(padding, y);
-      ctx.lineTo(canvasWidth - padding, y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      y += 26;
-      ctx.textAlign = "center";
-      ctx.font = "bold 21px sans-serif";
-      ctx.fillStyle = "#000000";
-      for (const line of wrappedBanner) {
-        ctx.fillText(line, canvasWidth / 2, y);
-        y += 30;
-      }
-    }
+    const middleStartY = topDashY + 12;
+    const middleEndY = middleStartY + middleBandHeight;
 
     if (watermarkUrl) {
       const logoImg = await loadImageElement(watermarkUrl);
       if (logoImg) {
-        const maxLogoW = contentWidth * 0.62;
-        const maxLogoH = Math.min(180, totalHeight * 0.45);
+        const maxLogoW = contentWidth * 0.58;
+        const maxLogoH = Math.max(70, middleBandHeight * 0.78);
         const ratio = Math.min(maxLogoW / logoImg.width, maxLogoH / logoImg.height);
         const drawW = logoImg.width * ratio;
         const drawH = logoImg.height * ratio;
         const drawX = (canvasWidth - drawW) / 2;
-        const drawY = (totalHeight - drawH) / 2;
+        const drawY = middleStartY + (middleBandHeight - drawH) / 2;
 
         ctx.save();
         ctx.globalAlpha = watermarkOpacity;
@@ -303,13 +297,44 @@ export default function MiniPrintModal({
       }
     }
 
-    y += 4;
+    let rowY = middleStartY + 4;
+    ctx.fillStyle = "#000000";
+    ctx.textAlign = "left";
+    ctx.font = "20px sans-serif";
+    for (const row of wrappedRows) {
+      for (const line of row.lines) {
+        ctx.fillText(line, padding, rowY + 18);
+        rowY += 28;
+      }
+      rowY += 8;
+    }
+
+    y = middleEndY;
     ctx.beginPath();
     ctx.setLineDash([6, 4]);
     ctx.moveTo(padding, y);
     ctx.lineTo(canvasWidth - padding, y);
     ctx.stroke();
     ctx.setLineDash([]);
+
+    if (wrappedBanner.length > 0) {
+      y += 26;
+      ctx.textAlign = "center";
+      ctx.font = "bold 21px sans-serif";
+      ctx.fillStyle = "#000000";
+      for (const line of wrappedBanner) {
+        ctx.fillText(line, canvasWidth / 2, y);
+        y += 30;
+      }
+
+      y += 4;
+      ctx.beginPath();
+      ctx.setLineDash([6, 4]);
+      ctx.moveTo(padding, y);
+      ctx.lineTo(canvasWidth - padding, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
 
     y += 24;
     ctx.textAlign = "center";
@@ -330,12 +355,12 @@ export default function MiniPrintModal({
           src="${watermarkUrl}"
           alt="Watermark"
           style="
-            position: fixed;
+            position: absolute;
             top: 50%;
             left: 50%;
             transform: translate(-50%, -50%);
             max-width: 65%;
-            max-height: 55%;
+            max-height: 75%;
             opacity: ${watermarkOpacity};
             pointer-events: none;
             z-index: 0;
@@ -393,6 +418,16 @@ export default function MiniPrintModal({
             border-bottom: 1px dashed #000;
             line-height: 1.3;
           }
+          .middle-zone {
+            position: relative;
+            min-height: 34mm;
+            padding: 4px 0 6px;
+            border-bottom: 1px dashed #000;
+          }
+          .middle-rows {
+            position: relative;
+            z-index: 1;
+          }
           .row {
             font-size: 12px;
             line-height: 1.45;
@@ -412,15 +447,19 @@ export default function MiniPrintModal({
         </style>
       </head>
       <body>
-        ${watermarkBlock}
         <div class="slip-content">
           <div class="voter-name">${voter.name || "নাম নেই"}</div>
-          ${slipLines
-            .map(
-              (item) =>
-                `<div class="row"><span class="label">${item.label}:</span> ${item.value}</div>`
-            )
-            .join("")}
+          <div class="middle-zone">
+            ${watermarkBlock}
+            <div class="middle-rows">
+              ${slipLines
+                .map(
+                  (item) =>
+                    `<div class="row"><span class="label">${item.label}:</span> ${item.value}</div>`
+                )
+                .join("")}
+            </div>
+          </div>
           ${bannerBlock}
           <div class="slip-footer">Developed by Rakib Hasan</div>
         </div>
@@ -631,7 +670,7 @@ export default function MiniPrintModal({
                   max={0.35}
                   step={0.01}
                   value={watermarkOpacity}
-                  onChange={(e) => setWatermarkOpacity(Number(e.target.value))}
+                  onChange={(e) => handleOpacityChange(Number(e.target.value))}
                   className="w-20 accent-emerald-700 cursor-pointer"
                 />
               </div>
@@ -673,42 +712,42 @@ export default function MiniPrintModal({
         {/* লাইভ মিনি স্লিপ প্রিভিউ */}
         <div className="mb-4 rounded-2xl border border-emerald-200/80 bg-slate-100/80 p-3.5 flex justify-center">
           <div
-            className={`relative overflow-hidden bg-white text-black border border-slate-300 rounded-xl p-3.5 shadow-sm ${
+            className={`bg-white text-black border border-slate-300 rounded-xl p-3.5 shadow-sm ${
               paperWidth === "58mm" ? "w-[215px]" : "w-[275px]"
             }`}
           >
-            {watermarkUrl && (
-              <img
-                src={watermarkUrl}
-                alt="Watermark Preview"
-                style={{ opacity: watermarkOpacity }}
-                className="pointer-events-none absolute inset-0 m-auto max-h-[65%] max-w-[70%] object-contain z-0"
-              />
-            )}
+            <p className="text-sm font-black leading-snug pb-1.5 border-b border-dashed border-slate-400">
+              {voter.name || "নাম নেই"}
+            </p>
 
-            <div className="relative z-10">
-              <p className="text-sm font-black leading-snug pb-1.5 mb-2 border-b border-dashed border-slate-400">
-                {voter.name || "নাম নেই"}
-              </p>
+            <div className="relative min-h-[108px] py-2 border-b border-dashed border-slate-400 overflow-hidden">
+              {watermarkUrl && (
+                <img
+                  src={watermarkUrl}
+                  alt="Watermark Preview"
+                  style={{ opacity: watermarkOpacity }}
+                  className="pointer-events-none absolute inset-0 m-auto max-h-[82%] max-w-[70%] object-contain z-0"
+                />
+              )}
 
-              <div className="space-y-1 text-xs leading-snug">
+              <div className="relative z-10 space-y-1 text-xs leading-snug">
                 {slipLines.map((item) => (
                   <p key={item.label}>
                     <span className="font-bold">{item.label}:</span> {item.value}
                   </p>
                 ))}
               </div>
-
-              {activeBanner && (
-                <p className="mt-2.5 py-1.5 px-1 border-t border-b border-dashed border-slate-400 text-center text-xs font-extrabold leading-snug text-black">
-                  {activeBanner}
-                </p>
-              )}
-
-              <p className="mt-2 pt-1.5 text-center text-[10px] text-slate-600">
-                Developed by Rakib Hasan
-              </p>
             </div>
+
+            {activeBanner && (
+              <p className="py-1.5 px-1 border-b border-dashed border-slate-400 text-center text-xs font-extrabold leading-snug text-black">
+                {activeBanner}
+              </p>
+            )}
+
+            <p className="mt-2 text-center text-[10px] text-slate-600">
+              Developed by Rakib Hasan
+            </p>
           </div>
         </div>
 

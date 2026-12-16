@@ -42,9 +42,18 @@ interface VoterSearchDashboardProps {
   onClear: () => void;
 }
 
+type RelationType =
+  | "আপন ভাই / বোন"
+  | "সম্ভাব্য বোন / ভাই"
+  | "সম্ভাব্য ভাই / বোন"
+  | "মা"
+  | "বাবা"
+  | "স্বামী / স্ত্রী"
+  | "সন্তান";
+
 interface FamilyMemberRelation {
   voter: VoterWithSource;
-  relation: "ভাই / বোন" | "মা" | "বাবা" | "স্বামী / স্ত্রী" | "সন্তান";
+  relation: RelationType;
 }
 
 const ITEMS_PER_PAGE = 40;
@@ -71,7 +80,7 @@ function normalizeBanglaText(input: string): string {
     .replace(/[শষ]/g, "স")
     .replace(/য/g, "জ")
     .replace(/ণ/g, "ন")
-    .replace(/[ড়ঢ়]/g, "র")
+    .replace(/[ড়ঢ়]/g, "র")
     .replace(/ং/g, "ঙ")
     .replace(/ৎ/g, "ত")
     .replace(/ক্ষ/g, "খ")
@@ -286,7 +295,7 @@ export default function VoterSearchDashboard({
     };
   }, []);
 
-  // ঠিকানার কোনো শর্ত ছাড়াই এবং বয়সের পার্থক্য ২-৩ বছর ধরে বাবা-মা, ভাই-বোন ও সন্তানের সম্পর্ক বের করা
+  // ঠিকানার কোনো শর্ত ছাড়াই এবং বয়সের পার্থক্য ২-৩ বছর ধরে সম্পর্ক বের করা
   const familyMap = useMemo(() => {
     const map = new Map<string, FamilyMemberRelation[]>();
     if (voters.length === 0) return map;
@@ -308,7 +317,7 @@ export default function VoterSearchDashboard({
       const pushRel = (
         member: VoterWithSource,
         mUid: string,
-        relation: FamilyMemberRelation["relation"]
+        relation: RelationType
       ) => {
         if (mUid === a.uid || addedUids.has(mUid)) return;
         addedUids.add(mUid);
@@ -326,25 +335,25 @@ export default function VoterSearchDashboard({
             ? Math.abs(a.birthYear - b.birthYear)
             : null;
 
-        // ১. আপন ভাই / বোন: পিতা ও মাতা উভয়ের নাম মিললে
+        // ১. বাবা ও মা দুজনের নামই মিললে: নিশ্চিত "আপন ভাই / বোন"
         if (fatherMatch && motherMatch) {
-          pushRel(b.voter, b.uid, "ভাই / বোন");
+          pushRel(b.voter, b.uid, "আপন ভাই / বোন");
           continue;
         }
 
-        // ১(খ). ভাই / বোন: মাতার নাম মিললে (বয়সের পার্থক্য ২৫ বছরের কম হলে)
+        // ২. শুধু মায়ের নাম মিললে (বয়সের পার্থক্য ≤ ২৫ বছর): "সম্ভাব্য বোন / ভাই"
         if (motherMatch && a.coreMother.length >= 3 && (yearDiff === null || yearDiff <= 25)) {
-          pushRel(b.voter, b.uid, "ভাই / বোন");
+          pushRel(b.voter, b.uid, "সম্ভাব্য বোন / ভাই");
           continue;
         }
 
-        // ১(গ). ভাই / বোন: পিতার নাম মিললে (বয়সের পার্থক্য ২০ বছরের কম হলে)
+        // ৩. শুধু বাবার নাম মিললে (বয়সের পার্থক্য ≤ ২০ বছর): "সম্ভাব্য ভাই / বোন"
         if (fatherMatch && a.coreFather.length >= 3 && (yearDiff === null || yearDiff <= 20)) {
-          pushRel(b.voter, b.uid, "ভাই / বোন");
+          pushRel(b.voter, b.uid, "সম্ভাব্য ভাই / বোন");
           continue;
         }
 
-        // ২. 'b' কি 'a'-এর মা? (a-এর মাতার নামের সাথে b-এর নিজের নাম মিললে এবং b বয়সে বড় হলে)
+        // ৪. 'b' কি 'a'-এর মা? (a-এর মাতার নামের সাথে b-এর নিজের নাম মিললে এবং b বয়সে বড় হলে)
         if (
           isSamePersonName(a.coreMother, b.coreName) &&
           (a.birthYear === null || b.birthYear === null || a.birthYear - b.birthYear >= 2)
@@ -353,7 +362,7 @@ export default function VoterSearchDashboard({
           continue;
         }
 
-        // ৩. 'b' কি 'a'-এর বাবা নাকি স্বামী/স্ত্রী?
+        // ৫. 'b' কি 'a'-এর বাবা নাকি স্বামী/স্ত্রী?
         if (isSamePersonName(a.coreFather, b.coreName)) {
           if (a.birthYear !== null && b.birthYear !== null && a.birthYear - b.birthYear >= 3) {
             pushRel(b.voter, b.uid, "বাবা");
@@ -363,7 +372,7 @@ export default function VoterSearchDashboard({
           continue;
         }
 
-        // ৪. 'b' কি 'a'-এর সন্তান? (b-এর পিতা বা মাতার নামের সাথে a-এর নিজের নাম মিললে এবং বয়সের পার্থক্য অন্তত ২-৩ বছর হলে)
+        // ৬. 'b' কি 'a'-এর সন্তান? (b-এর পিতা বা মাতার নামের সাথে a-এর নিজের নাম মিললে এবং বয়সের পার্থক্য অন্তত ২-৩ বছর হলে)
         if (
           (isSamePersonName(a.coreName, b.coreFather) ||
             isSamePersonName(a.coreName, b.coreMother)) &&
@@ -373,7 +382,7 @@ export default function VoterSearchDashboard({
           continue;
         }
 
-        // ৫. স্বামী / স্ত্রী: b-এর পিতা/স্বামীর নামের সাথে a-এর নাম মিললে এবং বয়সের পার্থক্য ৩ বছরের কম হলে
+        // ৭. স্বামী / স্ত্রী: b-এর পিতা/স্বামীর নামের সাথে a-এর নাম মিললে এবং বয়সের পার্থক্য ৩ বছরের কম হলে
         if (
           isSamePersonName(a.coreName, b.coreFather) &&
           yearDiff !== null &&
@@ -993,7 +1002,7 @@ export default function VoterSearchDashboard({
                       </p>
                     </div>
 
-                    {/* ভাই-বোন, বাবা-মা ও পরিবারের সদস্যদের বাটন */}
+                    {/* পরিবারের সদস্যদের বাটন */}
                     {familyRelations.length > 0 && (
                       <div className="pt-1">
                         <button
@@ -1104,7 +1113,11 @@ export default function VoterSearchDashboard({
                   (r) => r.relation === "বাবা" || r.relation === "মা"
                 );
                 const sameGen = activeFamilyRelations.filter(
-                  (r) => r.relation === "ভাই / বোন" || r.relation === "স্বামী / স্ত্রী"
+                  (r) =>
+                    r.relation === "আপন ভাই / বোন" ||
+                    r.relation === "সম্ভাব্য বোন / ভাই" ||
+                    r.relation === "সম্ভাব্য ভাই / বোন" ||
+                    r.relation === "স্বামী / স্ত্রী"
                 );
                 const children = activeFamilyRelations.filter(
                   (r) => r.relation === "সন্তান"
@@ -1112,8 +1125,8 @@ export default function VoterSearchDashboard({
 
                 const renderNodeCard = (
                   v: VoterWithSource,
-                  roleLabel: string,
-                  theme: "parent" | "root" | "sibling" | "child",
+                  roleLabel: RelationType | "নির্বাচিত ভোটার",
+                  theme: "parent" | "root" | "ownSibling" | "possibleSibling" | "child",
                   keyStr: string
                 ) => {
                   const isNodeCopied = copiedId === keyStr;
@@ -1122,8 +1135,10 @@ export default function VoterSearchDashboard({
                       "border-indigo-300 bg-indigo-50/70 ring-1 ring-indigo-200/60",
                     root:
                       "border-emerald-600 bg-emerald-50 ring-2 ring-emerald-500/30 shadow-md",
-                    sibling:
-                      "border-teal-300 bg-white hover:border-teal-500",
+                    ownSibling:
+                      "border-emerald-400 bg-white ring-1 ring-emerald-200 hover:border-emerald-600",
+                    possibleSibling:
+                      "border-teal-300 bg-teal-50/40 border-dashed hover:border-teal-500",
                     child:
                       "border-amber-300 bg-amber-50/60 hover:border-amber-400",
                   }[theme];
@@ -1131,7 +1146,8 @@ export default function VoterSearchDashboard({
                   const badgeStyles = {
                     parent: "bg-indigo-700 text-white",
                     root: "bg-emerald-700 text-white",
-                    sibling: "bg-teal-700 text-white",
+                    ownSibling: "bg-emerald-600 text-white",
+                    possibleSibling: "bg-teal-700 text-white",
                     child: "bg-amber-600 text-white",
                   }[theme];
 
@@ -1264,14 +1280,18 @@ export default function VoterSearchDashboard({
                           "root",
                           `tree-root-${selectedFamilyRoot._uid}`
                         )}
-                        {sameGen.map((s, idx) =>
-                          renderNodeCard(
+                        {sameGen.map((s, idx) => {
+                          const nodeTheme =
+                            s.relation === "আপন ভাই / বোন"
+                              ? "ownSibling"
+                              : "possibleSibling";
+                          return renderNodeCard(
                             s.voter,
                             s.relation,
-                            "sibling",
+                            nodeTheme,
                             `tree-sib-${idx}-${s.voter._uid}`
-                          )
-                        )}
+                          );
+                        })}
                       </div>
                     </div>
 

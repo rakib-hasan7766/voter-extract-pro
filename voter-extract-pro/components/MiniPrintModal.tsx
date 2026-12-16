@@ -55,14 +55,14 @@ export default function MiniPrintModal({
     if (fields.voterNo && voter.voterNo) {
       lines.push({ label: "ভোটার নং", value: voter.voterNo });
     }
-    if (fields.fatherOrHusband && voter.fatherOrHusband) {
-      lines.push({ label: "পিতা/স্বামী", value: voter.fatherOrHusband });
+    if (fields.fatherOrHusband && voter.fatherName) {
+      lines.push({ label: "পিতা/স্বামী", value: voter.fatherName });
     }
     if (fields.motherName && voter.motherName) {
       lines.push({ label: "মাতা", value: voter.motherName });
     }
-    if (fields.nidOrBirth && voter.dateOfBirth) {
-      lines.push({ label: "জন্ম তারিখ", value: voter.dateOfBirth });
+    if (fields.nidOrBirth && voter.dob) {
+      lines.push({ label: "জন্ম তারিখ", value: voter.dob });
     }
     if (fields.occupation && voter.occupation) {
       lines.push({ label: "পেশা", value: voter.occupation });
@@ -83,6 +83,105 @@ export default function MiniPrintModal({
     const bodyLines = slipLines.map((item) => `${item.label}: ${item.value}`);
     const footer = `Developed by Rakib Hasan`;
     return [header, nameLine, ...bodyLines, footer].join("\n");
+  };
+
+  const buildSlipImageBlob = async (): Promise<Blob | null> => {
+    if (typeof document === "undefined") return null;
+
+    const canvasWidth = paperWidth === "58mm" ? 384 : 576;
+    const padding = 24;
+    const contentWidth = canvasWidth - padding * 2;
+
+    const tempCanvas = document.createElement("canvas");
+    const tempCtx = tempCanvas.getContext("2d");
+    if (!tempCtx) return null;
+
+    const wrapLines = (text: string, font: string, maxW: number): string[] => {
+      tempCtx.font = font;
+      const words = text.split(/\s+/);
+      const out: string[] = [];
+      let current = "";
+      for (const word of words) {
+        const test = current ? `${current} ${word}` : word;
+        if (tempCtx.measureText(test).width <= maxW) {
+          current = test;
+        } else {
+          if (current) out.push(current);
+          current = word;
+        }
+      }
+      if (current) out.push(current);
+      return out.length > 0 ? out : [text];
+    };
+
+    const titleText = `ভোটার তথ্য স্লিপ (${paperWidth})`;
+    const nameText = voter.name || "নাম নেই";
+    const wrappedName = wrapLines(nameText, "bold 26px sans-serif", contentWidth);
+
+    const wrappedRows = slipLines.map((item) => ({
+      lines: wrapLines(`${item.label}: ${item.value}`, "20px sans-serif", contentWidth),
+    }));
+
+    const rowsHeight = wrappedRows.reduce((sum, r) => sum + r.lines.length * 28 + 6, 0);
+    const totalHeight = padding * 2 + 44 + wrappedName.length * 34 + rowsHeight + 56;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = canvasWidth;
+    canvas.height = totalHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvasWidth, totalHeight);
+
+    let y = padding;
+    ctx.fillStyle = "#000000";
+    ctx.textAlign = "center";
+    ctx.font = "bold 18px sans-serif";
+    ctx.fillText(titleText, canvasWidth / 2, y + 18);
+
+    y += 32;
+    ctx.beginPath();
+    ctx.setLineDash([6, 4]);
+    ctx.moveTo(padding, y);
+    ctx.lineTo(canvasWidth - padding, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    y += 28;
+    ctx.textAlign = "left";
+    ctx.font = "bold 26px sans-serif";
+    for (const line of wrappedName) {
+      ctx.fillText(line, padding, y);
+      y += 34;
+    }
+
+    y += 4;
+    ctx.font = "20px sans-serif";
+    for (const row of wrappedRows) {
+      for (const line of row.lines) {
+        ctx.fillText(line, padding, y);
+        y += 28;
+      }
+      y += 6;
+    }
+
+    y += 6;
+    ctx.beginPath();
+    ctx.setLineDash([6, 4]);
+    ctx.moveTo(padding, y);
+    ctx.lineTo(canvasWidth - padding, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    y += 24;
+    ctx.textAlign = "center";
+    ctx.font = "16px sans-serif";
+    ctx.fillText("Developed by Rakib Hasan", canvasWidth / 2, y);
+
+    return await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob((blob) => resolve(blob), "image/png");
+    });
   };
 
   const handleCustomPrint = () => {
@@ -171,7 +270,23 @@ export default function MiniPrintModal({
     setShareFeedback(null);
 
     try {
+      const blob = await buildSlipImageBlob();
+      const safeName = (voter.name || "voter").replace(/[^\w\u0980-\u09FF-]+/g, "_");
+      const file = blob
+        ? new File([blob], `${safeName}_${paperWidth}_slip.png`, { type: "image/png" })
+        : null;
+
       if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+        if (file && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            title: `ভোটার স্লিপ - ${voter.name || ""}`,
+            text: textToShare,
+            files: [file],
+          });
+          setShareFeedback("স্লিপের ছবি ও তথ্য শেয়ার মেনুতে পাঠানো হয়েছে।");
+          return;
+        }
+
         await navigator.share({
           title: `ভোটার স্লিপ - ${voter.name || ""}`,
           text: textToShare,

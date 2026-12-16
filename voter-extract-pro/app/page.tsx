@@ -19,6 +19,7 @@ export type VoterWithSource = VoterRecord & {
   _uid?: string;
   sourceFile?: string;
   isStarred?: boolean;
+  isSerialGiven?: boolean;
 };
 
 const PIN_STORAGE_KEY = "voter_extract_app_pin";
@@ -100,7 +101,7 @@ export default function HomePage() {
     };
   }, []);
 
-  // ২. কোনো এলাকার ভোটার বা ফাইল পরিবর্তন হলে সামান্য ডিলে দিয়ে IndexedDB-তে সেভ করা (UI যেন হ্যাং না করে)
+  // ২. কোনো এলাকার ভোটার বা ফাইল পরিবর্তন হলে সামান্য ডিলে দিয়ে IndexedDB-তে সেভ করা
   useEffect(() => {
     if (isRestoring) return;
 
@@ -128,7 +129,6 @@ export default function HomePage() {
     );
   };
 
-  // নতুন এলাকা তৈরি করে সেই এলাকায় কাজ শুরু করা
   const handleAddArea = () => {
     const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const newArea = createDefaultArea(areas.length + 1, suffix);
@@ -137,7 +137,6 @@ export default function HomePage() {
     setError(null);
   };
 
-  // এলাকার নাম পরিবর্তন করা
   const handleRenameArea = (areaId: string, newName: string) => {
     const trimmed = newName.trim();
     if (!trimmed) return;
@@ -146,7 +145,6 @@ export default function HomePage() {
     );
   };
 
-  // নির্দিষ্ট একটি এলাকা মুছে ফেলা
   const handleDeleteArea = (areaId: string) => {
     setAreas((prev) => {
       const filtered = prev.filter((a) => a.id !== areaId);
@@ -231,6 +229,7 @@ export default function HomePage() {
             _uid: `${activeArea.id}-${currentFile.name}-${newVoter.voterNo}-${newVoter.serial}-${batchStamp}-${vIdx}`,
             sourceFile: currentFile.name,
             isStarred: false,
+            isSerialGiven: false,
           });
         });
 
@@ -290,6 +289,15 @@ export default function HomePage() {
       ...area,
       voters: area.voters.map((v) =>
         v._uid === uid ? { ...v, isStarred: !v.isStarred } : v
+      ),
+    }));
+  };
+
+  const handleToggleSerialGiven = (uid: string) => {
+    updateActiveArea((area) => ({
+      ...area,
+      voters: area.voters.map((v) =>
+        v._uid === uid ? { ...v, isSerialGiven: !v.isSerialGiven } : v
       ),
     }));
   };
@@ -394,6 +402,7 @@ export default function HomePage() {
                 onRemoveFile={handleRemoveFile}
                 onRemoveVoter={handleRemoveVoter}
                 onToggleStar={handleToggleStar}
+                onToggleSerialGiven={handleToggleSerialGiven}
                 onClear={handleClearCurrentArea}
               />
             )}

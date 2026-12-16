@@ -39,10 +39,10 @@ const CANDIDATE_ROLE_STORAGE_KEY = "voter_mini_print_candidate_role_v1";
 const CANDIDATE_NAME_STORAGE_KEY = "voter_mini_print_candidate_name_v1";
 const SLIP_SCALE_STORAGE_KEY = "voter_mini_print_slip_scale_v1";
 
-const ROLE_OPTIONS: { id: CandidateRole; label: string; bnTitle: string }[] = [
-  { id: "member", label: "মেম্বার", bnTitle: "মেম্বার" },
-  { id: "chairman", label: "চেয়ারম্যান", bnTitle: "চেয়ারম্যান" },
-  { id: "mp", label: "সংসদ সদস্য", bnTitle: "সংসদ সদস্য" },
+const ROLE_OPTIONS: { id: CandidateRole; label: string; candidateTitle: string }[] = [
+  { id: "member", label: "মেম্বার", candidateTitle: "মেম্বার পদপ্রার্থী" },
+  { id: "chairman", label: "চেয়ারম্যান", candidateTitle: "চেয়ারম্যান পদপ্রার্থী" },
+  { id: "mp", label: "সংসদ সদস্য", candidateTitle: "সংসদ সদস্য পদপ্রার্থী" },
 ];
 
 export default function MiniPrintModal({
@@ -221,15 +221,18 @@ export default function MiniPrintModal({
     setFields((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const activeRoleTitle = useMemo(() => {
-    return ROLE_OPTIONS.find((r) => r.id === candidateRole)?.bnTitle || "মেম্বার";
+  const activeCandidateTitle = useMemo(() => {
+    return (
+      ROLE_OPTIONS.find((r) => r.id === candidateRole)?.candidateTitle ||
+      "মেম্বার পদপ্রার্থী"
+    );
   }, [candidateRole]);
 
   const activeCandidateLine = useMemo(() => {
     const cleanName = candidateName.trim();
     if (!cleanName) return "";
-    return `${activeRoleTitle}: ${cleanName}`;
-  }, [activeRoleTitle, candidateName]);
+    return `${activeCandidateTitle}: ${cleanName}`;
+  }, [activeCandidateTitle, candidateName]);
 
   const activeBanner = useMemo(() => {
     if (!isBannerEnabled) return "";
@@ -347,13 +350,18 @@ export default function MiniPrintModal({
       : [];
 
     const topHeight =
-      Math.max(wrappedName.length * (nameFontSize + 8), wrappedBadge.length * (topBadgeFontSize + 6)) +
-      Math.round(12 * effectiveScale);
+      Math.max(
+        wrappedName.length * (nameFontSize + 8),
+        wrappedBadge.length * (topBadgeFontSize + 6)
+      ) + Math.round(12 * effectiveScale);
     const rowsHeight = wrappedRows.reduce(
       (sum, r) => sum + r.lines.length * (rowFontSize + 7) + Math.round(6 * effectiveScale),
       0
     );
-    const middleBandHeight = Math.max(Math.round(96 * effectiveScale), rowsHeight + Math.round(18 * effectiveScale));
+    const middleBandHeight = Math.max(
+      Math.round(96 * effectiveScale),
+      rowsHeight + Math.round(18 * effectiveScale)
+    );
     const bannerHeight =
       wrappedBanner.length > 0
         ? wrappedBanner.length * (bannerFontSize + 8) + Math.round(18 * effectiveScale)
@@ -773,7 +781,7 @@ export default function MiniPrintModal({
           <div className="flex items-center justify-between gap-2 mb-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-teal-950">
               <UserCheck className="h-3.5 w-3.5 text-teal-700" />
-              <span>পদ ও ব্যক্তির নাম (সেভ থাকবে):</span>
+              <span>{activeCandidateTitle} ও নাম (সেভ থাকবে):</span>
             </span>
           </div>
 
@@ -801,7 +809,7 @@ export default function MiniPrintModal({
             type="text"
             value={candidateName}
             onChange={(e) => handleCandidateNameChange(e.target.value)}
-            placeholder={`${activeRoleTitle}-এর নাম লিখুন...`}
+            placeholder={`${activeCandidateTitle}-এর নাম লিখুন...`}
             className="w-full rounded-xl border border-teal-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 placeholder-slate-400 focus:border-teal-700 focus:outline-none"
           />
         </div>

@@ -110,7 +110,7 @@ export default function MiniPrintModal({
     const savedScale = window.localStorage.getItem(SLIP_SCALE_STORAGE_KEY);
     if (savedScale !== null) {
       const parsedScale = Number(savedScale);
-      if (!Number.isNaN(parsedScale) && parsedScale >= 0.75 && parsedScale <= 1.4) {
+      if (!Number.isNaN(parsedScale) && parsedScale >= 0.75 && parsedScale <= 1.35) {
         setSlipScale(parsedScale);
       }
     }
@@ -258,7 +258,7 @@ export default function MiniPrintModal({
     return lines;
   }, [fields, voter]);
 
-  const effectiveScale = isTwoByOneLayout ? Math.max(0.8, slipScale) : slipScale;
+  const effectiveScale = isTwoByOneLayout ? Math.max(0.85, slipScale) : slipScale;
 
   const buildPlainSlipText = () => {
     const parts: string[] = [activeCandidateTitle];
@@ -286,24 +286,24 @@ export default function MiniPrintModal({
 
     const baseWidth = isTwoByOneLayout
       ? paperWidth === "58mm"
-        ? 512
-        : 640
+        ? 480
+        : 600
       : paperWidth === "58mm"
       ? 384
-      : 576;
+      : 540;
     const canvasWidth = Math.round(baseWidth * effectiveScale);
-    const padding = Math.max(14, Math.round(22 * effectiveScale));
+    const padding = Math.max(12, Math.round(18 * effectiveScale));
     const contentWidth = canvasWidth - padding * 2;
 
     const tempCanvas = document.createElement("canvas");
     const tempCtx = tempCanvas.getContext("2d");
     if (!tempCtx) return null;
 
-    const nameFontSize = Math.max(16, Math.round(23 * effectiveScale));
-    const pillFontSize = Math.max(11, Math.round(14 * effectiveScale));
-    const rowFontSize = Math.max(13, Math.round(19 * effectiveScale));
-    const bannerFontSize = Math.max(14, Math.round(20 * effectiveScale));
-    const footerFontSize = Math.max(11, Math.round(14 * effectiveScale));
+    const nameFontSize = Math.max(15, Math.round(22 * effectiveScale));
+    const pillFontSize = Math.max(11, Math.round(13.5 * effectiveScale));
+    const rowFontSize = Math.max(12, Math.round(17.5 * effectiveScale));
+    const bannerFontSize = Math.max(13, Math.round(18.5 * effectiveScale));
+    const footerFontSize = Math.max(10, Math.round(13 * effectiveScale));
 
     const wrapLines = (text: string, font: string, maxW: number): string[] => {
       tempCtx.font = font;
@@ -324,14 +324,14 @@ export default function MiniPrintModal({
     };
 
     tempCtx.font = `bold ${pillFontSize}px sans-serif`;
-    const pillPadX = Math.max(12, Math.round(18 * effectiveScale));
-    const pillH = Math.max(20, Math.round(pillFontSize * 1.45));
+    const pillPadX = Math.max(11, Math.round(16 * effectiveScale));
+    const pillH = Math.max(19, Math.round(pillFontSize * 1.4));
     const measuredPillW = tempCtx.measureText(activeCandidateTitle).width + pillPadX * 2;
-    const maxPillW = contentWidth * 0.48;
-    const pillW = Math.min(maxPillW, Math.max(measuredPillW, Math.round(90 * effectiveScale)));
+    const maxPillW = contentWidth * 0.46;
+    const pillW = Math.min(maxPillW, Math.max(measuredPillW, Math.round(86 * effectiveScale)));
 
     const nameText = voter.name || "নাম নেই";
-    const nameColWidth = Math.max(contentWidth * 0.46, contentWidth - pillW - 10);
+    const nameColWidth = Math.max(contentWidth * 0.48, contentWidth - pillW - 10);
 
     const wrappedName = wrapLines(nameText, `bold ${nameFontSize}px sans-serif`, nameColWidth);
 
@@ -348,22 +348,22 @@ export default function MiniPrintModal({
       : [];
 
     const topHeight =
-      Math.max(wrappedName.length * (nameFontSize + 8), pillH + 4) +
-      Math.round(12 * effectiveScale);
+      Math.max(wrappedName.length * (nameFontSize + 6), pillH + 2) +
+      Math.round(10 * effectiveScale);
     const rowsHeight = wrappedRows.reduce(
-      (sum, r) => sum + r.lines.length * (rowFontSize + 7) + Math.round(6 * effectiveScale),
+      (sum, r) => sum + r.lines.length * (rowFontSize + 5) + Math.round(4 * effectiveScale),
       0
     );
     const middleBandHeight = Math.max(
-      Math.round(96 * effectiveScale),
-      rowsHeight + Math.round(18 * effectiveScale)
+      Math.round(78 * effectiveScale),
+      rowsHeight + Math.round(12 * effectiveScale)
     );
     const bannerHeight =
       wrappedBanner.length > 0
-        ? wrappedBanner.length * (bannerFontSize + 8) + Math.round(18 * effectiveScale)
+        ? wrappedBanner.length * (bannerFontSize + 6) + Math.round(14 * effectiveScale)
         : 0;
     const totalHeight =
-      padding * 2 + topHeight + middleBandHeight + bannerHeight + Math.round(44 * effectiveScale);
+      padding * 2 + topHeight + middleBandHeight + bannerHeight + Math.round(36 * effectiveScale);
 
     const canvas = document.createElement("canvas");
     canvas.width = canvasWidth;
@@ -380,7 +380,7 @@ export default function MiniPrintModal({
     ctx.font = `bold ${nameFontSize}px sans-serif`;
     for (const line of wrappedName) {
       ctx.fillText(line, padding, y + nameFontSize);
-      y += nameFontSize + 8;
+      y += nameFontSize + 6;
     }
 
     const pillX = canvasWidth - padding - pillW;
@@ -389,7 +389,7 @@ export default function MiniPrintModal({
     drawRoundedPill(ctx, pillX, pillY, pillW, pillH, pillH / 2);
     ctx.fillStyle = "#ffffff";
     ctx.fill();
-    ctx.lineWidth = Math.max(1.5, 2 * effectiveScale);
+    ctx.lineWidth = Math.max(1.5, 1.8 * effectiveScale);
     ctx.strokeStyle = "#000000";
     ctx.stroke();
 
@@ -409,14 +409,14 @@ export default function MiniPrintModal({
     ctx.stroke();
     ctx.setLineDash([]);
 
-    const middleStartY = topDashY + Math.round(8 * effectiveScale);
+    const middleStartY = topDashY + Math.round(6 * effectiveScale);
     const middleEndY = middleStartY + middleBandHeight;
 
     if (watermarkUrl) {
       const logoImg = await loadImageElement(watermarkUrl);
       if (logoImg) {
-        const maxLogoW = contentWidth * 0.56;
-        const maxLogoH = Math.max(Math.round(56 * effectiveScale), middleBandHeight * 0.78);
+        const maxLogoW = contentWidth * 0.54;
+        const maxLogoH = Math.max(Math.round(48 * effectiveScale), middleBandHeight * 0.78);
         const ratio = Math.min(maxLogoW / logoImg.width, maxLogoH / logoImg.height);
         const drawW = logoImg.width * ratio;
         const drawH = logoImg.height * ratio;
@@ -430,7 +430,7 @@ export default function MiniPrintModal({
       }
     }
 
-    let rowY = middleStartY + Math.round(4 * effectiveScale);
+    let rowY = middleStartY + Math.round(2 * effectiveScale);
     ctx.fillStyle = "#000000";
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
@@ -438,9 +438,9 @@ export default function MiniPrintModal({
     for (const row of wrappedRows) {
       for (const line of row.lines) {
         ctx.fillText(line, padding, rowY + rowFontSize * 0.85);
-        rowY += rowFontSize + 7;
+        rowY += rowFontSize + 5;
       }
-      rowY += Math.round(6 * effectiveScale);
+      rowY += Math.round(4 * effectiveScale);
     }
 
     y = middleEndY;
@@ -452,16 +452,16 @@ export default function MiniPrintModal({
     ctx.setLineDash([]);
 
     if (wrappedBanner.length > 0) {
-      y += bannerFontSize + Math.round(6 * effectiveScale);
+      y += bannerFontSize + Math.round(4 * effectiveScale);
       ctx.textAlign = "center";
       ctx.font = `bold ${bannerFontSize}px sans-serif`;
       ctx.fillStyle = "#000000";
       for (const line of wrappedBanner) {
         ctx.fillText(line, canvasWidth / 2, y);
-        y += bannerFontSize + 8;
+        y += bannerFontSize + 6;
       }
 
-      y += Math.round(4 * effectiveScale);
+      y += Math.round(3 * effectiveScale);
       ctx.beginPath();
       ctx.setLineDash([6, 4]);
       ctx.moveTo(padding, y);
@@ -470,7 +470,7 @@ export default function MiniPrintModal({
       ctx.setLineDash([]);
     }
 
-    y += footerFontSize + Math.round(8 * effectiveScale);
+    y += footerFontSize + Math.round(7 * effectiveScale);
     ctx.textAlign = "center";
     ctx.font = `${footerFontSize}px sans-serif`;
     ctx.fillStyle = "#334155";
@@ -482,14 +482,18 @@ export default function MiniPrintModal({
   };
 
   const handleCustomPrint = () => {
-    const baseMm = isTwoByOneLayout
+    const paperSizeMm = paperWidth === "58mm" ? "58mm" : "80mm";
+    const baseWidthMm = isTwoByOneLayout
       ? paperWidth === "58mm"
-        ? 76
-        : 96
+        ? 54
+        : 74
       : paperWidth === "58mm"
-      ? 54
-      : 76;
-    const printWidthMm = (baseMm * effectiveScale).toFixed(1);
+      ? 52
+      : 72;
+    const printWidthMm = Math.min(
+      paperWidth === "58mm" ? 54 : 74,
+      Number((baseWidthMm * effectiveScale).toFixed(1))
+    );
     const fontScale = effectiveScale;
 
     const watermarkBlock = watermarkUrl
@@ -502,8 +506,8 @@ export default function MiniPrintModal({
             top: 50%;
             left: 50%;
             transform: translate(-50%, -50%);
-            max-width: 65%;
-            max-height: 75%;
+            max-width: 62%;
+            max-height: 78%;
             opacity: ${watermarkOpacity};
             pointer-events: none;
             z-index: 0;
@@ -515,13 +519,13 @@ export default function MiniPrintModal({
     const bannerBlock = activeBanner
       ? `
         <div style="
-          margin-top: ${Math.round(6 * fontScale)}px;
-          padding: ${Math.round(5 * fontScale)}px ${Math.round(4 * fontScale)}px;
+          margin-top: ${Math.round(4 * fontScale)}px;
+          padding: ${Math.round(4 * fontScale)}px ${Math.round(3 * fontScale)}px;
           border-bottom: 1px dashed #000;
           text-align: center;
-          font-size: ${(12 * fontScale).toFixed(1)}px;
+          font-size: ${(11.5 * fontScale).toFixed(1)}px;
           font-weight: 800;
-          line-height: 1.35;
+          line-height: 1.3;
         ">
           ${activeBanner}
         </div>
@@ -536,15 +540,18 @@ export default function MiniPrintModal({
         <title>Voter Slip</title>
         <style>
           @page {
-            size: auto;
-            margin: 2mm;
+            size: ${paperSizeMm} auto;
+            margin: 1.5mm;
+          }
+          * {
+            box-sizing: border-box;
           }
           body {
             position: relative;
             font-family: "Noto Sans Bengali", "Hind Siliguri", Arial, sans-serif;
             width: ${printWidthMm}mm;
             margin: 0 auto;
-            padding: 2mm 0;
+            padding: 1mm 0;
             color: #000000;
             background: #ffffff;
           }
@@ -556,24 +563,24 @@ export default function MiniPrintModal({
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 6px;
-            margin-bottom: ${Math.round(6 * fontScale)}px;
-            padding-bottom: ${Math.round(5 * fontScale)}px;
+            gap: 4px;
+            margin-bottom: ${Math.round(4 * fontScale)}px;
+            padding-bottom: ${Math.round(4 * fontScale)}px;
             border-bottom: 1px dashed #000;
           }
           .voter-name {
-            font-size: ${(14.5 * fontScale).toFixed(1)}px;
+            font-size: ${(13.5 * fontScale).toFixed(1)}px;
             font-weight: 900;
-            line-height: 1.25;
+            line-height: 1.2;
             word-break: break-word;
             flex: 1;
           }
           .top-role-pill {
-            font-size: ${(9.5 * fontScale).toFixed(1)}px;
+            font-size: ${(8.8 * fontScale).toFixed(1)}px;
             font-weight: 800;
-            line-height: 1.1;
-            padding: ${(2.5 * fontScale).toFixed(1)}px ${(9 * fontScale).toFixed(1)}px;
-            border: 1.5px solid #000;
+            line-height: 1.05;
+            padding: ${(2 * fontScale).toFixed(1)}px ${(7.5 * fontScale).toFixed(1)}px;
+            border: 1.4px solid #000;
             border-radius: 9999px;
             white-space: nowrap;
             background: #ffffff;
@@ -581,8 +588,8 @@ export default function MiniPrintModal({
           }
           .middle-zone {
             position: relative;
-            min-height: ${(32 * fontScale).toFixed(1)}mm;
-            padding: 4px 0 6px;
+            min-height: ${(22 * fontScale).toFixed(1)}mm;
+            padding: 3px 0 4px;
             border-bottom: 1px dashed #000;
           }
           .middle-rows {
@@ -590,19 +597,19 @@ export default function MiniPrintModal({
             z-index: 1;
           }
           .row {
-            font-size: ${(11.5 * fontScale).toFixed(1)}px;
-            line-height: 1.42;
-            margin-bottom: ${Math.round(3.5 * fontScale)}px;
+            font-size: ${(11 * fontScale).toFixed(1)}px;
+            line-height: 1.35;
+            margin-bottom: ${Math.round(2.5 * fontScale)}px;
             word-break: break-word;
           }
           .label {
             font-weight: 700;
           }
           .slip-footer {
-            margin-top: ${Math.round(7 * fontScale)}px;
-            padding-top: 4px;
+            margin-top: ${Math.round(5 * fontScale)}px;
+            padding-top: 2px;
             text-align: center;
-            font-size: ${(9.5 * fontScale).toFixed(1)}px;
+            font-size: ${(9 * fontScale).toFixed(1)}px;
             color: #334155;
           }
         </style>
@@ -698,11 +705,11 @@ export default function MiniPrintModal({
 
   const previewBaseWidthPx = isTwoByOneLayout
     ? paperWidth === "58mm"
-      ? 260
-      : 310
+      ? 248
+      : 296
     : paperWidth === "58mm"
-    ? 215
-    : 275;
+    ? 212
+    : 268;
   const previewWidthPx = Math.round(previewBaseWidthPx * effectiveScale);
 
   return (
@@ -949,11 +956,11 @@ export default function MiniPrintModal({
         <div className="mb-4 rounded-2xl border border-emerald-200/80 bg-slate-100/80 p-3.5 flex justify-center overflow-x-auto">
           <div
             style={{ width: `${previewWidthPx}px` }}
-            className="shrink-0 bg-white text-black border border-slate-300 rounded-xl p-3.5 shadow-sm transition-all"
+            className="shrink-0 bg-white text-black border border-slate-300 rounded-xl p-3 shadow-sm transition-all"
           >
             <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-dashed border-slate-400">
               <p
-                style={{ fontSize: `${Math.max(11, Math.round(14 * effectiveScale))}px` }}
+                style={{ fontSize: `${Math.max(11, Math.round(13.5 * effectiveScale))}px` }}
                 className="font-black leading-snug break-words flex-1"
               >
                 {voter.name || "নাম নেই"}
@@ -961,9 +968,9 @@ export default function MiniPrintModal({
               <span
                 style={{
                   fontSize: `${Math.max(9, Math.round(10 * effectiveScale))}px`,
-                  padding: `${Math.max(2, Math.round(3 * effectiveScale))}px ${Math.max(
+                  padding: `${Math.max(2, Math.round(2.5 * effectiveScale))}px ${Math.max(
                     8,
-                    Math.round(12 * effectiveScale)
+                    Math.round(11 * effectiveScale)
                   )}px`,
                 }}
                 className="inline-flex items-center justify-center rounded-full border border-black bg-white text-black font-extrabold leading-none whitespace-nowrap shrink-0"
@@ -973,8 +980,8 @@ export default function MiniPrintModal({
             </div>
 
             <div
-              style={{ minHeight: `${Math.round(102 * effectiveScale)}px` }}
-              className="relative py-2 border-b border-dashed border-slate-400 overflow-hidden"
+              style={{ minHeight: `${Math.round(84 * effectiveScale)}px` }}
+              className="relative py-1.5 border-b border-dashed border-slate-400 overflow-hidden"
             >
               {watermarkUrl && (
                 <img
@@ -986,7 +993,7 @@ export default function MiniPrintModal({
               )}
 
               <div
-                style={{ fontSize: `${Math.max(10, Math.round(12 * effectiveScale))}px` }}
+                style={{ fontSize: `${Math.max(10, Math.round(11.5 * effectiveScale))}px` }}
                 className="relative z-10 space-y-1 leading-snug"
               >
                 {slipLines.map((item) => (
@@ -999,7 +1006,7 @@ export default function MiniPrintModal({
 
             {activeBanner && (
               <p
-                style={{ fontSize: `${Math.max(10, Math.round(12 * effectiveScale))}px` }}
+                style={{ fontSize: `${Math.max(10, Math.round(11.5 * effectiveScale))}px` }}
                 className="py-1.5 px-1 border-b border-dashed border-slate-400 text-center font-extrabold leading-snug text-black"
               >
                 {activeBanner}
@@ -1007,8 +1014,8 @@ export default function MiniPrintModal({
             )}
 
             <p
-              style={{ fontSize: `${Math.max(8.5, Math.round(10 * effectiveScale))}px` }}
-              className="mt-2 text-center text-slate-600"
+              style={{ fontSize: `${Math.max(8.5, Math.round(9.5 * effectiveScale))}px` }}
+              className="mt-1.5 text-center text-slate-600"
             >
               Developed by Rakib Hasan
             </p>

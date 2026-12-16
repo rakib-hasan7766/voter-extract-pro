@@ -98,7 +98,7 @@ function normalizeBanglaText(input: string): string {
 }
 
 /**
- * পদবি ও বংশগত উপাধি বাদ দিয়ে মূল নাম বের করা, যাতে বাবা-মা, স্বামী/স্ত্রী ও সন্তানের নাম ঠিকভাবে মিলে
+ * পদবি ও বংশগত উপাধি বাদ দিয়ে মূল নাম বের করা
  */
 function getCorePersonName(name: string): string {
   const norm = normalizeBanglaText(name);
@@ -110,24 +110,6 @@ function getCorePersonName(name: string): string {
       ""
     )
     .trim();
-}
-
-/**
- * ঠিকানা থেকে সব স্পেস ও বাড়ি নম্বর বাদ দিয়ে মূল গ্রামের নাম বের করা
- * (যেমন: '০, চক ভালী, শাজাহানপুর' এবং 'চকভালী, শাজাহানপুর' দুটোই একই গ্রাম হিসেবে ধরবে)
- */
-function getCoreVillage(address: string): string {
-  if (!address || address === "-") return "";
-  const parts = address.split(",");
-  for (const part of parts) {
-    const cleaned = normalizeBanglaText(part)
-      .replace(/[0-9a-z]/g, "")
-      .replace(/\s+/g, "");
-    if (cleaned.length >= 3 && !["সাজাহানপুর", "বগুরা", "খরনা"].includes(cleaned)) {
-      return cleaned;
-    }
-  }
-  return "";
 }
 
 /**
@@ -178,18 +160,16 @@ function levenshteinDistance(a: string, b: string): number {
 }
 
 /**
- * দুটি মানুষের নাম একই কি না তা ফাজি লজিকে যাচাই করা
+ * দুটি মানুষের নাম একই কি না তা যাচাই করা
  */
 function isSamePersonName(coreA: string, coreB: string): boolean {
   if (!coreA || !coreB || coreA.length < 3 || coreB.length < 3) return false;
   if (coreA === coreB) return true;
 
-  // স্পেস ছাড়া মিললে (যেমন: 'রওশন আরা' == 'রওশনারা')
   const noSpaceA = coreA.replace(/\s+/g, "");
   const noSpaceB = coreB.replace(/\s+/g, "");
   if (noSpaceA === noSpaceB) return true;
 
-  // ১ অক্ষরের সামান্য বানান ভুল হলে (যেমন: 'ছামছুন নাহার' == 'ছামসুন নাহার')
   if (Math.abs(noSpaceA.length - noSpaceB.length) <= 1 && noSpaceA.length >= 5) {
     return levenshteinDistance(noSpaceA, noSpaceB) <= 1;
   }
@@ -306,7 +286,7 @@ export default function VoterSearchDashboard({
     };
   }, []);
 
-  // সব ভোটারের জন্য ভাই-বোন, বাবা-মা, স্বামী/স্ত্রী ও সন্তানের সম্পর্ক ম্যাপ তৈরি করা (Memoized)
+  // ঠিকানার কোনো শর্ত ছাড়াই এবং বয়সের পার্থক্য ২-৩ বছর ধরে বাবা-মা, ভাই-বোন ও সন্তানের সম্পর্ক বের করা
   const familyMap = useMemo(() => {
     const map = new Map<string, FamilyMemberRelation[]>();
     if (voters.length === 0) return map;
@@ -317,75 +297,89 @@ export default function VoterSearchDashboard({
       coreName: getCorePersonName(v.name),
       coreFather: getCorePersonName(v.fatherName),
       coreMother: getCorePersonName(v.motherName),
-      village: getCoreVillage(v.address),
       birthYear: extractBirthYear(v.dob),
     }));
 
     for (let i = 0; i < prepared.length; i++) {
       const a = prepared[i];
       const relations: FamilyMemberRelation[] = [];
+      const addedUids = new Set<string>();
+
+      const pushRel = (
+        member: VoterWithSource,
+        mUid: string,
+        relation: FamilyMemberRelation["relation"]
+      ) => {
+        if (mUid === a.uid || addedUids.has(mUid)) return;
+        addedUids.add(mUid);
+        relations.push({ voter: member, relation });
+      };
 
       for (let j = 0; j < prepared.length; j++) {
         if (i === j) continue;
         const b = prepared[j];
 
-        const sameVillage = !a.village || !b.village || a.village === b.village;
-        if (!sameVillage) continue;
-
         const fatherMatch = isSamePersonName(a.coreFather, b.coreFather);
         const motherMatch = isSamePersonName(a.coreMother, b.coreMother);
+        const yearDiff =
+          a.birthYear !== null && b.birthYear !== null
+            ? Math.abs(a.birthYear - b.birthYear)
+            : null;
 
-        // ১. আপন ভাই / বোন (পিতা ও মাতা উভয়ের নাম মিললে)
+        // ১. আপন ভাই / বোন: পিতা ও মাতা উভয়ের নাম মিললে
         if (fatherMatch && motherMatch) {
-          relations.push({ voter: b.voter, relation: "ভাই / বোন" });
+          pushRel(b.voter, b.uid, "ভাই / বোন");
           continue;
         }
 
-        // ১(খ). ভাই / বোন (বিবাহিত বোনের পিতার জায়গায় স্বামীর নাম থাকলেও মাতার নাম + গ্রাম মিলে এবং বয়সের পার্থক্য ২২ বছরের কম হলে)
-        const ageDiff =
-          a.birthYear && b.birthYear ? Math.abs(a.birthYear - b.birthYear) : null;
-        if (motherMatch && a.coreMother.length >= 4 && (ageDiff === null || ageDiff <= 22)) {
-          relations.push({ voter: b.voter, relation: "ভাই / বোন" });
+        // ১(খ). ভাই / বোন: মাতার নাম মিললে (বয়সের পার্থক্য ২৫ বছরের কম হলে)
+        if (motherMatch && a.coreMother.length >= 3 && (yearDiff === null || yearDiff <= 25)) {
+          pushRel(b.voter, b.uid, "ভাই / বোন");
           continue;
         }
 
-        // ২. 'b' কি 'a'-এর মা? (a-এর মাতার নামের সাথে b-এর নিজের নাম মিললে এবং b বয়সে বড় হলে)
+        // ১(গ). ভাই / বোন: পিতার নাম মিললে (বয়সের পার্থক্য ২০ বছরের কম হলে)
+        if (fatherMatch && a.coreFather.length >= 3 && (yearDiff === null || yearDiff <= 20)) {
+          pushRel(b.voter, b.uid, "ভাই / বোন");
+          continue;
+        }
+
+        // ২. 'b' কি 'a'-এর মা? (a-এর মাতার নামের সাথে b-এর নিজের নাম মিললে এবং b বয়সে বড় হলে)
         if (
           isSamePersonName(a.coreMother, b.coreName) &&
-          (a.birthYear === null || b.birthYear === null || a.birthYear - b.birthYear >= 12)
+          (a.birthYear === null || b.birthYear === null || a.birthYear - b.birthYear >= 2)
         ) {
-          relations.push({ voter: b.voter, relation: "মা" });
+          pushRel(b.voter, b.uid, "মা");
           continue;
         }
 
-        // ৩. 'b' কি 'a'-এর বাবা নাকি স্বামী?
+        // ৩. 'b' কি 'a'-এর বাবা নাকি স্বামী/স্ত্রী?
         if (isSamePersonName(a.coreFather, b.coreName)) {
-          if (a.birthYear && b.birthYear && a.birthYear - b.birthYear >= 13) {
-            relations.push({ voter: b.voter, relation: "বাবা" });
+          if (a.birthYear !== null && b.birthYear !== null && a.birthYear - b.birthYear >= 3) {
+            pushRel(b.voter, b.uid, "বাবা");
           } else {
-            relations.push({ voter: b.voter, relation: "স্বামী / স্ত্রী" });
+            pushRel(b.voter, b.uid, "স্বামী / স্ত্রী");
           }
           continue;
         }
 
-        // ৪. 'b' কি 'a'-এর সন্তান? (b-এর পিতা বা মাতার নামের সাথে a-এর নাম মিললে এবং a বয়সে বড় হলে)
+        // ৪. 'b' কি 'a'-এর সন্তান? (b-এর পিতা বা মাতার নামের সাথে a-এর নিজের নাম মিললে এবং বয়সের পার্থক্য অন্তত ২-৩ বছর হলে)
         if (
           (isSamePersonName(a.coreName, b.coreFather) ||
             isSamePersonName(a.coreName, b.coreMother)) &&
-          (a.birthYear === null || b.birthYear === null || b.birthYear - a.birthYear >= 12)
+          (a.birthYear === null || b.birthYear === null || b.birthYear - a.birthYear >= 2)
         ) {
-          relations.push({ voter: b.voter, relation: "সন্তান" });
+          pushRel(b.voter, b.uid, "সন্তান");
           continue;
         }
 
-        // ৫. 'b' কি 'a'-এর স্ত্রী? (b-এর স্বামী/পিতার নামের সাথে a-এর নাম মিললে এবং বয়সের পার্থক্য ১৩ বছরের কম হলে)
+        // ৫. স্বামী / স্ত্রী: b-এর পিতা/স্বামীর নামের সাথে a-এর নাম মিললে এবং বয়সের পার্থক্য ৩ বছরের কম হলে
         if (
           isSamePersonName(a.coreName, b.coreFather) &&
-          a.birthYear &&
-          b.birthYear &&
-          Math.abs(b.birthYear - a.birthYear) < 13
+          yearDiff !== null &&
+          yearDiff < 3
         ) {
-          relations.push({ voter: b.voter, relation: "স্বামী / স্ত্রী" });
+          pushRel(b.voter, b.uid, "স্বামী / স্ত্রী");
           continue;
         }
       }
@@ -999,7 +993,7 @@ export default function VoterSearchDashboard({
                       </p>
                     </div>
 
-                    {/* ভাই-বোন, বাবা-মা, স্বামী/স্ত্রী ও পরিবারের সদস্যদের বাটন */}
+                    {/* ভাই-বোন, বাবা-মা ও পরিবারের সদস্যদের বাটন */}
                     {familyRelations.length > 0 && (
                       <div className="pt-1">
                         <button

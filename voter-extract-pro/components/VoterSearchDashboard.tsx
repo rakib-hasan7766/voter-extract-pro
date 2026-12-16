@@ -1330,9 +1330,9 @@ export default function VoterSearchDashboard({
                     parent:
                       "border-indigo-300 bg-indigo-50/70 ring-1 ring-indigo-200/60",
                     root:
-                      "border-emerald-600 bg-emerald-50 ring-2 ring-emerald-500/30 shadow-md",
+                      "border-2 border-emerald-700 bg-emerald-50/80 ring-2 ring-emerald-600/30 shadow-md",
                     ownSibling:
-                      "border-emerald-400 bg-white ring-1 ring-emerald-200 hover:border-emerald-600",
+                      "border-2 border-blue-600 bg-blue-50/35 ring-2 ring-blue-500/20 shadow-xs",
                     possibleSibling:
                       "border-teal-300 bg-teal-50/40 border-dashed hover:border-teal-500",
                     child:
@@ -1342,7 +1342,7 @@ export default function VoterSearchDashboard({
                   const badgeStyles = {
                     parent: "bg-indigo-700 text-white",
                     root: "bg-emerald-700 text-white",
-                    ownSibling: "bg-emerald-600 text-white",
+                    ownSibling: "bg-blue-700 text-white",
                     possibleSibling: "bg-teal-700 text-white",
                     child: "bg-amber-600 text-white",
                   }[theme];

@@ -6,6 +6,7 @@ import {
   UserCheck,
   Copy,
   Check,
+  CheckCircle2,
   Trash2,
   MapPin,
   Calendar,
@@ -46,6 +47,7 @@ interface VoterSearchDashboardProps {
   onRemoveFile: (fileName: string) => void;
   onRemoveVoter: (uid: string) => void;
   onToggleStar: (uid: string) => void;
+  onToggleSerialGiven: (uid: string) => void;
   onClear: () => void;
 }
 
@@ -113,9 +115,6 @@ function normalizeBanglaText(input: string): string {
   return s.replace(/\s+/g, " ").trim();
 }
 
-/**
- * পদবি ও বংশগত উপাধি বাদ দিয়ে মূল নাম বের করা
- */
 function getCorePersonName(name: string): string {
   const norm = normalizeBanglaText(name);
   if (!norm) return "";
@@ -128,9 +127,6 @@ function getCorePersonName(name: string): string {
     .trim();
 }
 
-/**
- * জন্ম তারিখ থেকে জন্ম সাল (Year) বের করা
- */
 function extractBirthYear(dob: string): number | null {
   if (!dob) return null;
   const bnDigits: Record<string, string> = {
@@ -175,9 +171,6 @@ function levenshteinDistance(a: string, b: string): number {
   return matrix[a.length][b.length];
 }
 
-/**
- * দুটি মানুষের নাম একই কি না তা যাচাই করা
- */
 function isSamePersonName(coreA: string, coreB: string): boolean {
   if (!coreA || !coreB || coreA.length < 3 || coreB.length < 3) return false;
   if (coreA === coreB) return true;
@@ -277,18 +270,18 @@ export default function VoterSearchDashboard({
   onRemoveFile,
   onRemoveVoter,
   onToggleStar,
+  onToggleSerialGiven,
   onClear,
 }: VoterSearchDashboardProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchBy, setSearchBy] = useState<
-    "all" | "name" | "father" | "voterNo" | "address" | "starred" | "uncertain"
+    "all" | "name" | "father" | "voterNo" | "address" | "serialGiven" | "starred" | "uncertain"
   >("name");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState<number>(ITEMS_PER_PAGE);
   const [isListening, setIsListening] = useState<boolean>(false);
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
 
-  // নির্বাচিত পরিবারের মোডাল স্টেট
   const [selectedFamilyRoot, setSelectedFamilyRoot] = useState<VoterWithSource | null>(null);
 
   const addMoreInputRef = useRef<HTMLInputElement>(null);
@@ -308,7 +301,6 @@ export default function VoterSearchDashboard({
     };
   }, []);
 
-  // ঠিকানার কোনো শর্ত ছাড়াই এবং বয়সের পার্থক্য ২-৩ বছর ধরে সম্পর্ক বের করা
   const familyMap = useMemo(() => {
     const map = new Map<string, FamilyMemberRelation[]>();
     if (voters.length === 0) return map;
@@ -348,25 +340,21 @@ export default function VoterSearchDashboard({
             ? Math.abs(a.birthYear - b.birthYear)
             : null;
 
-        // ১. বাবা ও মা দুজনের নামই মিললে: নিশ্চিত "আপন ভাই / বোন"
         if (fatherMatch && motherMatch) {
           pushRel(b.voter, b.uid, "আপন ভাই / বোন");
           continue;
         }
 
-        // ২. শুধু মায়ের নাম মিললে (বয়সের পার্থক্য ≤ ২৫ বছর): "সম্ভাব্য বোন / ভাই"
         if (motherMatch && a.coreMother.length >= 3 && (yearDiff === null || yearDiff <= 25)) {
           pushRel(b.voter, b.uid, "সম্ভাব্য বোন / ভাই");
           continue;
         }
 
-        // ৩. শুধু বাবার নাম মিললে (বয়সের পার্থক্য ≤ ২০ বছর): "সম্ভাব্য ভাই / বোন"
         if (fatherMatch && a.coreFather.length >= 3 && (yearDiff === null || yearDiff <= 20)) {
           pushRel(b.voter, b.uid, "সম্ভাব্য ভাই / বোন");
           continue;
         }
 
-        // ৪. 'b' কি 'a'-এর মা? (a-এর মাতার নামের সাথে b-এর নিজের নাম মিললে এবং b বয়সে বড় হলে)
         if (
           isSamePersonName(a.coreMother, b.coreName) &&
           (a.birthYear === null || b.birthYear === null || a.birthYear - b.birthYear >= 2)
@@ -375,7 +363,6 @@ export default function VoterSearchDashboard({
           continue;
         }
 
-        // ৫. 'b' কি 'a'-এর বাবা নাকি স্বামী/স্ত্রী?
         if (isSamePersonName(a.coreFather, b.coreName)) {
           if (a.birthYear !== null && b.birthYear !== null && a.birthYear - b.birthYear >= 3) {
             pushRel(b.voter, b.uid, "বাবা");
@@ -385,7 +372,6 @@ export default function VoterSearchDashboard({
           continue;
         }
 
-        // ৬. 'b' কি 'a'-এর সন্তান? (b-এর পিতা বা মাতার নামের সাথে a-এর নিজের নাম মিললে এবং বয়সের পার্থক্য অন্তত ২-৩ বছর হলে)
         if (
           (isSamePersonName(a.coreName, b.coreFather) ||
             isSamePersonName(a.coreName, b.coreMother)) &&
@@ -395,7 +381,6 @@ export default function VoterSearchDashboard({
           continue;
         }
 
-        // ৭. স্বামী / স্ত্রী: b-এর পিতা/স্বামীর নামের সাথে a-এর নাম মিললে এবং বয়সের পার্থক্য ৩ বছরের কম হলে
         if (
           isSamePersonName(a.coreName, b.coreFather) &&
           yearDiff !== null &&
@@ -494,10 +479,23 @@ export default function VoterSearchDashboard({
     [voters]
   );
 
+  const serialGivenCount = useMemo(
+    () => voters.reduce((acc, v) => acc + (v.isSerialGiven ? 1 : 0), 0),
+    [voters]
+  );
+
   const matchedResults = useMemo(() => {
     const results: { voter: VoterWithSource; score: number; isFuzzy: boolean }[] = [];
 
     for (const v of voters) {
+      if (searchBy === "serialGiven") {
+        if (!v.isSerialGiven) continue;
+        if (!rawQuery) {
+          results.push({ voter: v, score: 100, isFuzzy: false });
+          continue;
+        }
+      }
+
       if (searchBy === "starred") {
         if (!v.isStarred) continue;
         if (!rawQuery) {
@@ -666,6 +664,9 @@ export default function VoterSearchDashboard({
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <span className="px-3 py-1 rounded-xl bg-white/15 backdrop-blur-md border border-white/20 text-white text-xs font-bold">
               মোট ভোটার: {voters.length} জন
+            </span>
+            <span className="px-3 py-1 rounded-xl bg-emerald-400/25 border border-emerald-300/50 text-emerald-100 text-xs font-extrabold">
+              ✓ সিরিয়াল দেওয়া হয়েছে: {serialGivenCount} জন
             </span>
             <span className="px-3 py-1 rounded-xl bg-emerald-950/50 border border-emerald-600/40 text-emerald-200 text-xs font-semibold">
               যুক্ত ফাইল: {loadedFiles.length} টি
@@ -837,6 +838,10 @@ export default function VoterSearchDashboard({
               { id: "address", label: "ঠিকানা" },
               { id: "all", label: "সব তথ্য" },
               {
+                id: "serialGiven",
+                label: `✓ দেওয়া হয়েছে (${serialGivenCount})`,
+              },
+              {
                 id: "starred",
                 label: `★ গুরুত্বপূর্ণ (${starredCount})`,
               },
@@ -849,7 +854,9 @@ export default function VoterSearchDashboard({
                 onClick={() => setSearchBy(tab.id as any)}
                 className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
                   searchBy === tab.id
-                    ? tab.id === "starred"
+                    ? tab.id === "serialGiven"
+                      ? "bg-emerald-300 text-emerald-950 font-extrabold shadow-sm"
+                      : tab.id === "starred"
                       ? "bg-amber-300 text-emerald-950 font-extrabold shadow-sm"
                       : tab.id === "uncertain"
                       ? "bg-orange-400 text-slate-950 font-bold shadow-sm"
@@ -894,6 +901,8 @@ export default function VoterSearchDashboard({
           <p className="text-base sm:text-lg font-bold text-slate-800 mb-1">
             {voters.length === 0
               ? "এই এলাকায় এখনো কোনো ফাইল বা ভোটার যুক্ত করা হয়নি"
+              : searchBy === "serialGiven" && !rawQuery
+              ? "এখনো কাউকে সিরিয়াল দেওয়া হয়েছে হিসেবে মার্ক করা হয়নি"
               : searchBy === "starred" && !rawQuery
               ? "এখনো কাউকে গুরুত্বপূর্ণ (★) তালিকায় যোগ করা হয়নি"
               : `“${searchQuery}” নামে কোনো ভোটার পাওয়া যায়নি`}
@@ -901,6 +910,8 @@ export default function VoterSearchDashboard({
           <p className="text-xs sm:text-sm text-slate-600">
             {voters.length === 0
               ? "উপরের “আরও ফাইল যোগ” বাটনে ক্লিক করে এই এলাকার PDF, Excel বা Word ফাইল আপলোড করুন"
+              : searchBy === "serialGiven" && !rawQuery
+              ? "কারো সিরিয়াল দেওয়া হয়ে গেলে কার্ডের উপরের “✓ সিরিয়াল দেওয়া হয়েছে” বাটনে চাপ দিন"
               : searchBy === "starred" && !rawQuery
               ? "যেকোনো ভোটার কার্ডের উপরের ডান পাশের স্টার (★) বাটনে চাপ দিলে এখানে জমা হবে"
               : "বানান পরিবর্তন করে অথবা “সব তথ্য” ট্যাবে ক্লিক করে আবার চেষ্টা করুন"}
@@ -918,7 +929,9 @@ export default function VoterSearchDashboard({
                 <div
                   key={uid}
                   className={`group relative overflow-hidden rounded-2xl border border-l-4 bg-white shadow-[0_6px_24px_-8px_rgba(6,78,59,0.14)] transition-colors duration-200 ${
-                    voter.isStarred
+                    voter.isSerialGiven
+                      ? "border-emerald-400 border-l-emerald-600 bg-emerald-50/20"
+                      : voter.isStarred
                       ? "border-amber-300 border-l-amber-500 ring-1 ring-amber-300/60"
                       : voter.isUncertain
                       ? "border-orange-300 border-l-orange-500 hover:border-orange-400"
@@ -928,7 +941,9 @@ export default function VoterSearchDashboard({
                   {/* কার্ডের উপরের রঙিন হেডার ব্যান্ড */}
                   <div
                     className={`relative px-4 sm:px-5 pt-4 pb-3 border-b ${
-                      voter.isStarred
+                      voter.isSerialGiven
+                        ? "bg-gradient-to-r from-emerald-100/90 via-teal-50/80 to-emerald-50/60 border-emerald-200"
+                        : voter.isStarred
                         ? "bg-gradient-to-r from-amber-50/95 via-yellow-50/70 to-emerald-50/30 border-amber-200/80"
                         : voter.isUncertain
                         ? "bg-orange-50/90 border-orange-200/80"
@@ -1040,6 +1055,30 @@ export default function VoterSearchDashboard({
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
+                    </div>
+
+                    {/* সিরিয়াল দেওয়া হয়েছে টগল বাটন */}
+                    <div className="mt-2.5 pt-2 border-t border-emerald-200/60 flex items-center justify-between">
+                      <button
+                        type="button"
+                        onClick={() => onToggleSerialGiven(uid)}
+                        className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors duration-150 active:scale-98 cursor-pointer ${
+                          voter.isSerialGiven
+                            ? "border-emerald-600 bg-emerald-600 text-white shadow-xs"
+                            : "border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50"
+                        }`}
+                      >
+                        <CheckCircle2
+                          className={`h-3.5 w-3.5 ${
+                            voter.isSerialGiven ? "text-white" : "text-emerald-600"
+                          }`}
+                        />
+                        <span>
+                          {voter.isSerialGiven
+                            ? "✓ সিরিয়াল দেওয়া হয়েছে"
+                            : "সিরিয়াল দেওয়া হয়েছে মার্ক করুন"}
+                        </span>
+                      </button>
                     </div>
                   </div>
 
@@ -1185,7 +1224,6 @@ export default function VoterSearchDashboard({
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-3xl max-h-[88vh] overflow-hidden rounded-3xl bg-white border border-emerald-200 shadow-2xl flex flex-col"
           >
-            {/* মোডাল হেডার */}
             <div className="bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-800 px-5 py-4 text-white flex items-start justify-between gap-3">
               <div>
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 mb-1">
@@ -1209,7 +1247,6 @@ export default function VoterSearchDashboard({
               </button>
             </div>
 
-            {/* বংশলতিকা ট্রি ভিউ */}
             <div className="p-4 sm:p-6 overflow-y-auto bg-gradient-to-b from-[#eef8f3] to-[#f8fcfa] space-y-2">
               {(() => {
                 const parents = activeFamilyRelations.filter(
@@ -1297,7 +1334,6 @@ export default function VoterSearchDashboard({
                         </button>
                       </div>
 
-                      {/* পিতা/স্বামী ও মাতার নাম */}
                       <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                         <div className="rounded-xl border border-slate-200/90 bg-[#f7faf8] px-2.5 py-1.5">
                           <span className="block text-[10px] font-semibold text-slate-500">
@@ -1318,7 +1354,6 @@ export default function VoterSearchDashboard({
                         </div>
                       </div>
 
-                      {/* জন্ম তারিখ ও পেশা */}
                       <div className="mt-2 pt-2 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-700">
                         <span>
                           <span className="text-slate-500">পেশা:</span>{" "}
@@ -1330,7 +1365,6 @@ export default function VoterSearchDashboard({
                         </span>
                       </div>
 
-                      {/* ঠিকানা */}
                       {v.address && (
                         <div className="mt-2 rounded-xl border border-emerald-200/70 bg-emerald-50/60 px-2.5 py-1.5 text-[11px] text-slate-800 leading-relaxed">
                           <span className="text-slate-500 font-normal">ঠিকানা: </span>
@@ -1343,7 +1377,6 @@ export default function VoterSearchDashboard({
 
                 return (
                   <div className="flex flex-col items-center">
-                    {/* স্তর ১: বাবা / মা */}
                     <div className="w-full">
                       <p className="text-center text-[11px] font-extrabold uppercase tracking-wider text-indigo-800 mb-2">
                         প্রজন্ম ১ • পিতা ও মাতা
@@ -1369,10 +1402,8 @@ export default function VoterSearchDashboard({
                       )}
                     </div>
 
-                    {/* সংযোগকারী খাড়া লাইন */}
                     <div className="h-6 w-0.5 bg-emerald-400 my-1" />
 
-                    {/* স্তর ২: মূল ব্যক্তি, স্বামী/স্ত্রী এবং ভাই-বোন */}
                     <div className="w-full">
                       <p className="text-center text-[11px] font-extrabold uppercase tracking-wider text-emerald-800 mb-2">
                         প্রজন্ম ২ • মূল ভোটার, স্বামী/স্ত্রী ও ভাই-বোন ({sameGen.length + 1} জন)
@@ -1399,7 +1430,6 @@ export default function VoterSearchDashboard({
                       </div>
                     </div>
 
-                    {/* স্তর ৩: সন্তান */}
                     {children.length > 0 && (
                       <>
                         <div className="h-6 w-0.5 bg-amber-400 my-1" />

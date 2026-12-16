@@ -29,12 +29,19 @@ import {
 } from "lucide-react";
 import { ProcessingStatus } from "@/types/voter";
 import { VoterWithSource } from "@/app/page";
+import { AreaWorkspace } from "@/lib/voterStorage";
 
 interface VoterSearchDashboardProps {
   voters: VoterWithSource[];
   loadedFiles: string[];
   status: ProcessingStatus;
   activeFileLabel: string;
+  areas?: AreaWorkspace[];
+  activeAreaId?: string;
+  onSelectArea?: (id: string) => void;
+  onAddArea?: () => void;
+  onRenameArea?: (id: string, newName: string) => void;
+  onDeleteArea?: (id: string) => void;
   onAddMoreFiles: (files: File[]) => void;
   onRemoveFile: (fileName: string) => void;
   onRemoveVoter: (uid: string) => void;
@@ -260,6 +267,12 @@ export default function VoterSearchDashboard({
   loadedFiles,
   status,
   activeFileLabel,
+  areas,
+  activeAreaId,
+  onSelectArea,
+  onAddArea,
+  onRenameArea,
+  onDeleteArea,
   onAddMoreFiles,
   onRemoveFile,
   onRemoveVoter,
@@ -283,7 +296,7 @@ export default function VoterSearchDashboard({
 
   useEffect(() => {
     setVisibleCount(ITEMS_PER_PAGE);
-  }, [searchQuery, searchBy]);
+  }, [searchQuery, searchBy, activeAreaId]);
 
   useEffect(() => {
     return () => {
@@ -551,7 +564,6 @@ export default function VoterSearchDashboard({
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  // মোডালে নির্বাচিত ব্যক্তির পরিবারের সদস্যদের লিস্ট
   const activeFamilyRelations = useMemo(() => {
     if (!selectedFamilyRoot) return [];
     const rootUid = selectedFamilyRoot._uid || "";
@@ -564,6 +576,82 @@ export default function VoterSearchDashboard({
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-900 p-4 sm:p-6 text-white shadow-[0_18px_40px_-12px_rgba(6,78,59,0.45)] border border-emerald-700/60">
         <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-emerald-400/15 blur-2xl" />
         <div className="pointer-events-none absolute -left-16 -bottom-16 h-44 w-44 rounded-full bg-teal-300/15 blur-2xl" />
+
+        {/* এলাকা / লিস্ট সুইচার বার */}
+        {areas && areas.length > 0 && onSelectArea && onAddArea && (
+          <div className="relative mb-4 pb-3 border-b border-emerald-700/60">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <span className="text-[11px] font-bold text-emerald-200">
+                এলাকা / লিস্টসমূহ (শুধু নির্বাচিত এলাকা থেকেই সার্চ হবে):
+              </span>
+              <button
+                type="button"
+                onClick={onAddArea}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-teal-500/25 hover:bg-teal-500/40 border border-teal-300/40 text-teal-100 text-[11px] font-bold transition cursor-pointer"
+              >
+                <span>+ নতুন এলাকা</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              {areas.map((area) => {
+                const isSelected = area.id === activeAreaId;
+                return (
+                  <div
+                    key={area.id}
+                    className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
+                      isSelected
+                        ? "bg-white text-emerald-950 border-white shadow-sm"
+                        : "bg-emerald-950/50 text-emerald-100 border-emerald-700/60 hover:bg-emerald-800/70"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onSelectArea(area.id)}
+                      className="inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span>{area.name}</span>
+                      <span
+                        className={`px-1.5 py-0.2 rounded-md text-[10px] ${
+                          isSelected
+                            ? "bg-emerald-100 text-emerald-900"
+                            : "bg-emerald-800 text-emerald-200"
+                        }`}
+                      >
+                        {area.voters.length}
+                      </span>
+                    </button>
+
+                    {onRenameArea && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const updated = window.prompt("নতুন এলাকার নাম লিখুন:", area.name);
+                          if (updated) onRenameArea(area.id, updated);
+                        }}
+                        title="এলাকার নাম বদলান"
+                        className="text-[10px] opacity-70 hover:opacity-100 px-1 cursor-pointer"
+                      >
+                        ✎
+                      </button>
+                    )}
+
+                    {areas.length > 1 && onDeleteArea && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteArea(area.id)}
+                        title="এই এলাকা মুছুন"
+                        className="text-rose-400 hover:text-rose-600 ml-0.5 cursor-pointer"
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* টপ বার: স্ট্যাটাস এবং অ্যাকশন বাটন */}
         <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3.5 border-b border-emerald-700/60">
@@ -617,7 +705,7 @@ export default function VoterSearchDashboard({
               disabled={isBusy}
               onClick={onClear}
               className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold text-rose-100 bg-rose-500/25 hover:bg-rose-500/40 border border-rose-300/30 disabled:opacity-50 transition cursor-pointer"
-              title="সব ফাইল ও ভোটার একসাথে মুছুন"
+              title="এই এলাকার সব ফাইল ও ভোটার মুছুন"
             >
               <Trash2 className="h-3.5 w-3.5" />
               <span>সব মুছুন</span>
@@ -796,12 +884,16 @@ export default function VoterSearchDashboard({
       {matchedResults.length === 0 ? (
         <div className="mt-6 rounded-2xl border border-emerald-300 bg-white/90 p-10 text-center shadow-sm">
           <p className="text-base sm:text-lg font-bold text-slate-800 mb-1">
-            {searchBy === "starred" && !rawQuery
+            {voters.length === 0
+              ? "এই এলাকায় এখনো কোনো ফাইল বা ভোটার যুক্ত করা হয়নি"
+              : searchBy === "starred" && !rawQuery
               ? "এখনো কাউকে গুরুত্বপূর্ণ (★) তালিকায় যোগ করা হয়নি"
               : `“${searchQuery}” নামে কোনো ভোটার পাওয়া যায়নি`}
           </p>
           <p className="text-xs sm:text-sm text-slate-600">
-            {searchBy === "starred" && !rawQuery
+            {voters.length === 0
+              ? "উপরের “আরও ফাইল যোগ” বাটনে ক্লিক করে এই এলাকার PDF, Excel বা Word ফাইল আপলোড করুন"
+              : searchBy === "starred" && !rawQuery
               ? "যেকোনো ভোটার কার্ডের উপরের ডান পাশের স্টার (★) বাটনে চাপ দিলে এখানে জমা হবে"
               : "বানান পরিবর্তন করে অথবা “সব তথ্য” ট্যাবে ক্লিক করে আবার চেষ্টা করুন"}
           </p>

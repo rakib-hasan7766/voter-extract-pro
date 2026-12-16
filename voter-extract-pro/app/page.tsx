@@ -100,21 +100,26 @@ export default function HomePage() {
     };
   }, []);
 
-  // ২. কোনো এলাকার ভোটার বা ফাইল পরিবর্তন হলে অটোমেটিক IndexedDB-তে সেভ করা
+  // ২. কোনো এলাকার ভোটার বা ফাইল পরিবর্তন হলে সামান্য ডিলে দিয়ে IndexedDB-তে সেভ করা (UI যেন হ্যাং না করে)
   useEffect(() => {
     if (isRestoring) return;
-    const hasAnyData = areas.some(
-      (a) => a.voters.length > 0 || a.loadedFiles.length > 0
-    );
-    if (!hasAnyData && areas.length === 1) {
-      clearVoterSession();
-    } else {
-      saveVoterSession({
-        areas,
-        activeAreaId,
-        updatedAt: Date.now(),
-      });
-    }
+
+    const timer = setTimeout(() => {
+      const hasAnyData = areas.some(
+        (a) => a.voters.length > 0 || a.loadedFiles.length > 0
+      );
+      if (!hasAnyData && areas.length === 1) {
+        clearVoterSession();
+      } else {
+        saveVoterSession({
+          areas,
+          activeAreaId,
+          updatedAt: Date.now(),
+        });
+      }
+    }, 300);
+
+    return () => clearTimeout(timer);
   }, [areas, activeAreaId, isRestoring]);
 
   const updateActiveArea = (updater: (area: AreaWorkspace) => AreaWorkspace) => {

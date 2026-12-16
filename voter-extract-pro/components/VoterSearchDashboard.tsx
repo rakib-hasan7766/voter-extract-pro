@@ -68,6 +68,7 @@ interface FamilyMemberRelation {
 }
 
 const ITEMS_PER_PAGE = 20;
+const SEARCH_DEBOUNCE_MS = 180;
 
 function normalizeBanglaText(input: string): string {
   if (!input || input === "-" || input === "অস্পষ্ট") return "";
@@ -91,7 +92,7 @@ function normalizeBanglaText(input: string): string {
     .replace(/[শষ]/g, "স")
     .replace(/য/g, "জ")
     .replace(/ণ/g, "ন")
-    .replace(/[ড়ঢ়]/g, "র")
+    .replace(/[ড়ঢ়]/g, "র")
     .replace(/ং/g, "ঙ")
     .replace(/ৎ/g, "ত")
     .replace(/ক্ষ/g, "খ")
@@ -188,6 +189,97 @@ function isSamePersonName(coreA: string, coreB: string): boolean {
   return false;
 }
 
+function computeFamilyForTarget(
+  target: VoterWithSource,
+  targetUid: string,
+  allPrepared: {
+    uid: string;
+    voter: VoterWithSource;
+    coreName: string;
+    coreFather: string;
+    coreMother: string;
+    birthYear: number | null;
+  }[]
+): FamilyMemberRelation[] {
+  const aCoreName = getCorePersonName(target.name);
+  const aCoreFather = getCorePersonName(target.fatherName);
+  const aCoreMother = getCorePersonName(target.motherName);
+  const aBirthYear = extractBirthYear(target.dob);
+
+  const relations: FamilyMemberRelation[] = [];
+  const addedUids = new Set<string>();
+
+  const pushRel = (member: VoterWithSource, mUid: string, relation: RelationType) => {
+    if (mUid === targetUid || addedUids.has(mUid)) return;
+    addedUids.add(mUid);
+    relations.push({ voter: member, relation });
+  };
+
+  for (let j = 0; j < allPrepared.length; j++) {
+    const b = allPrepared[j];
+    if (b.uid === targetUid) continue;
+
+    const fatherMatch = isSamePersonName(aCoreFather, b.coreFather);
+    const motherMatch = isSamePersonName(aCoreMother, b.coreMother);
+    const yearDiff =
+      aBirthYear !== null && b.birthYear !== null
+        ? Math.abs(aBirthYear - b.birthYear)
+        : null;
+
+    if (fatherMatch && motherMatch) {
+      pushRel(b.voter, b.uid, "আপন ভাই / বোন");
+      continue;
+    }
+
+    if (motherMatch && aCoreMother.length >= 3 && (yearDiff === null || yearDiff <= 25)) {
+      pushRel(b.voter, b.uid, "সম্ভাব্য বোন / ভাই");
+      continue;
+    }
+
+    if (fatherMatch && aCoreFather.length >= 3 && (yearDiff === null || yearDiff <= 20)) {
+      pushRel(b.voter, b.uid, "সম্ভাব্য ভাই / বোন");
+      continue;
+    }
+
+    if (
+      isSamePersonName(aCoreMother, b.coreName) &&
+      (aBirthYear === null || b.birthYear === null || aBirthYear - b.birthYear >= 2)
+    ) {
+      pushRel(b.voter, b.uid, "মা");
+      continue;
+    }
+
+    if (isSamePersonName(aCoreFather, b.coreName)) {
+      if (aBirthYear !== null && b.birthYear !== null && aBirthYear - b.birthYear >= 3) {
+        pushRel(b.voter, b.uid, "বাবা");
+      } else {
+        pushRel(b.voter, b.uid, "স্বামী / স্ত্রী");
+      }
+      continue;
+    }
+
+    if (
+      (isSamePersonName(aCoreName, b.coreFather) ||
+        isSamePersonName(aCoreName, b.coreMother)) &&
+      (aBirthYear === null || b.birthYear === null || b.birthYear - aBirthYear >= 2)
+    ) {
+      pushRel(b.voter, b.uid, "সন্তান");
+      continue;
+    }
+
+    if (
+      isSamePersonName(aCoreName, b.coreFather) &&
+      yearDiff !== null &&
+      yearDiff < 3
+    ) {
+      pushRel(b.voter, b.uid, "স্বামী / স্ত্রী");
+      continue;
+    }
+  }
+
+  return relations;
+}
+
 function getFuzzyMatchScore(
   rawTarget: string,
   rawQuery: string,
@@ -276,6 +368,7 @@ export default function VoterSearchDashboard({
   onClear,
 }: VoterSearchDashboardProps) {
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [searchBy, setSearchBy] = useState<
     "all" | "name" | "father" | "voterNo" | "address" | "serialGiven" | "starred" | "uncertain"
   >("name");
@@ -290,6 +383,13 @@ export default function VoterSearchDashboard({
   const addMoreInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<any>(null);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQuery(searchQuery);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
   const activeAreaName = useMemo(() => {
     if (!areas || areas.length === 0) return undefined;
     return areas.find((a) => a.id === activeAreaId)?.name || areas[0]?.name;
@@ -297,7 +397,7 @@ export default function VoterSearchDashboard({
 
   useEffect(() => {
     setVisibleCount(ITEMS_PER_PAGE);
-  }, [searchQuery, searchBy, activeAreaId]);
+  }, [debouncedQuery, searchBy, activeAreaId]);
 
   useEffect(() => {
     return () => {
@@ -309,11 +409,8 @@ export default function VoterSearchDashboard({
     };
   }, []);
 
-  const familyMap = useMemo(() => {
-    const map = new Map<string, FamilyMemberRelation[]>();
-    if (voters.length === 0) return map;
-
-    const prepared = voters.map((v, idx) => ({
+  const preparedVoters = useMemo(() => {
+    return voters.map((v, idx) => ({
       uid: v._uid || `${v.voterNo}-${v.serial}-${idx}`,
       voter: v,
       coreName: getCorePersonName(v.name),
@@ -321,90 +418,6 @@ export default function VoterSearchDashboard({
       coreMother: getCorePersonName(v.motherName),
       birthYear: extractBirthYear(v.dob),
     }));
-
-    for (let i = 0; i < prepared.length; i++) {
-      const a = prepared[i];
-      const relations: FamilyMemberRelation[] = [];
-      const addedUids = new Set<string>();
-
-      const pushRel = (
-        member: VoterWithSource,
-        mUid: string,
-        relation: RelationType
-      ) => {
-        if (mUid === a.uid || addedUids.has(mUid)) return;
-        addedUids.add(mUid);
-        relations.push({ voter: member, relation });
-      };
-
-      for (let j = 0; j < prepared.length; j++) {
-        if (i === j) continue;
-        const b = prepared[j];
-
-        const fatherMatch = isSamePersonName(a.coreFather, b.coreFather);
-        const motherMatch = isSamePersonName(a.coreMother, b.coreMother);
-        const yearDiff =
-          a.birthYear !== null && b.birthYear !== null
-            ? Math.abs(a.birthYear - b.birthYear)
-            : null;
-
-        if (fatherMatch && motherMatch) {
-          pushRel(b.voter, b.uid, "আপন ভাই / বোন");
-          continue;
-        }
-
-        if (motherMatch && a.coreMother.length >= 3 && (yearDiff === null || yearDiff <= 25)) {
-          pushRel(b.voter, b.uid, "সম্ভাব্য বোন / ভাই");
-          continue;
-        }
-
-        if (fatherMatch && a.coreFather.length >= 3 && (yearDiff === null || yearDiff <= 20)) {
-          pushRel(b.voter, b.uid, "সম্ভাব্য ভাই / বোন");
-          continue;
-        }
-
-        if (
-          isSamePersonName(a.coreMother, b.coreName) &&
-          (a.birthYear === null || b.birthYear === null || a.birthYear - b.birthYear >= 2)
-        ) {
-          pushRel(b.voter, b.uid, "মা");
-          continue;
-        }
-
-        if (isSamePersonName(a.coreFather, b.coreName)) {
-          if (a.birthYear !== null && b.birthYear !== null && a.birthYear - b.birthYear >= 3) {
-            pushRel(b.voter, b.uid, "বাবা");
-          } else {
-            pushRel(b.voter, b.uid, "স্বামী / স্ত্রী");
-          }
-          continue;
-        }
-
-        if (
-          (isSamePersonName(a.coreName, b.coreFather) ||
-            isSamePersonName(a.coreName, b.coreMother)) &&
-          (a.birthYear === null || b.birthYear === null || b.birthYear - a.birthYear >= 2)
-        ) {
-          pushRel(b.voter, b.uid, "সন্তান");
-          continue;
-        }
-
-        if (
-          isSamePersonName(a.coreName, b.coreFather) &&
-          yearDiff !== null &&
-          yearDiff < 3
-        ) {
-          pushRel(b.voter, b.uid, "স্বামী / স্ত্রী");
-          continue;
-        }
-      }
-
-      if (relations.length > 0) {
-        map.set(a.uid, relations);
-      }
-    }
-
-    return map;
   }, [voters]);
 
   const handleVoiceSearch = () => {
@@ -474,28 +487,31 @@ export default function VoterSearchDashboard({
 
   const isBusy =
     status.stage === "reading" || status.stage === "ocr" || status.stage === "parsing";
-  const rawQuery = searchQuery.trim();
+  const rawQuery = debouncedQuery.trim();
   const normQuery = useMemo(() => normalizeBanglaText(rawQuery), [rawQuery]);
 
-  const uncertainCount = useMemo(
-    () => voters.reduce((acc, v) => acc + (v.isUncertain ? 1 : 0), 0),
-    [voters]
-  );
-
-  const starredCount = useMemo(
-    () => voters.reduce((acc, v) => acc + (v.isStarred ? 1 : 0), 0),
-    [voters]
-  );
-
-  const serialGivenCount = useMemo(
-    () => voters.reduce((acc, v) => acc + (v.isSerialGiven ? 1 : 0), 0),
-    [voters]
-  );
+  const { uncertainCount, starredCount, serialGivenCount } = useMemo(() => {
+    let uncertain = 0;
+    let starred = 0;
+    let serialGiven = 0;
+    for (let i = 0; i < voters.length; i++) {
+      const v = voters[i];
+      if (v.isUncertain) uncertain++;
+      if (v.isStarred) starred++;
+      if (v.isSerialGiven) serialGiven++;
+    }
+    return {
+      uncertainCount: uncertain,
+      starredCount: starred,
+      serialGivenCount: serialGiven,
+    };
+  }, [voters]);
 
   const matchedResults = useMemo(() => {
     const results: { voter: VoterWithSource; score: number; isFuzzy: boolean }[] = [];
 
-    for (const v of voters) {
+    for (let i = 0; i < voters.length; i++) {
+      const v = voters[i];
       if (searchBy === "serialGiven") {
         if (!v.isSerialGiven) continue;
         if (!rawQuery) {
@@ -571,6 +587,21 @@ export default function VoterSearchDashboard({
   const remainingCount = matchedResults.length - visibleResults.length;
   const fuzzyMatchesCount = matchedResults.filter((r) => r.isFuzzy).length;
 
+  const visibleFamilyMap = useMemo(() => {
+    const map = new Map<string, FamilyMemberRelation[]>();
+    if (preparedVoters.length === 0) return map;
+
+    for (let i = 0; i < visibleResults.length; i++) {
+      const v = visibleResults[i].voter;
+      const uid = v._uid || `${v.voterNo}-${v.serial}-${i}`;
+      const rels = computeFamilyForTarget(v, uid, preparedVoters);
+      if (rels.length > 0) {
+        map.set(uid, rels);
+      }
+    }
+    return map;
+  }, [visibleResults, preparedVoters]);
+
   const handleCopy = (voter: VoterWithSource, uid: string) => {
     const text = `ক্রমিক: ${voter.serial}\nনাম: ${voter.name}\nভোটার নং: ${voter.voterNo}\nপিতা/স্বামী: ${voter.fatherName}\nমাতা: ${voter.motherName}\nপেশা: ${voter.occupation}\nজন্ম তারিখ: ${voter.dob}\nঠিকানা: ${voter.address}`;
     navigator.clipboard.writeText(text);
@@ -581,8 +612,8 @@ export default function VoterSearchDashboard({
   const activeFamilyRelations = useMemo(() => {
     if (!selectedFamilyRoot) return [];
     const rootUid = selectedFamilyRoot._uid || "";
-    return familyMap.get(rootUid) || [];
-  }, [selectedFamilyRoot, familyMap]);
+    return computeFamilyForTarget(selectedFamilyRoot, rootUid, preparedVoters);
+  }, [selectedFamilyRoot, preparedVoters]);
 
   return (
     <div className="pt-4 sm:pt-7 max-w-6xl mx-auto">
@@ -674,7 +705,7 @@ export default function VoterSearchDashboard({
               মোট ভোটার: {voters.length} জন
             </span>
             <span className="px-3 py-1 rounded-xl bg-emerald-400/25 border border-emerald-300/50 text-emerald-100 text-xs font-extrabold">
-              ✓ সিরিয়াল দেওয়া হয়েছে: {serialGivenCount} জন
+              ✓ সিরিয়াল দেওয়া হয়েছে: {serialGivenCount} জন
             </span>
             <span className="px-3 py-1 rounded-xl bg-emerald-950/50 border border-emerald-600/40 text-emerald-200 text-xs font-semibold">
               যুক্ত ফাইল: {loadedFiles.length} টি
@@ -799,7 +830,10 @@ export default function VoterSearchDashboard({
           <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
             {searchQuery && (
               <button
-                onClick={() => setSearchQuery("")}
+                onClick={() => {
+                  setSearchQuery("");
+                  setDebouncedQuery("");
+                }}
                 className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
                 title="লেখা মুছুন"
               >
@@ -847,7 +881,7 @@ export default function VoterSearchDashboard({
               { id: "all", label: "সব তথ্য" },
               {
                 id: "serialGiven",
-                label: `✓ দেওয়া হয়েছে (${serialGivenCount})`,
+                label: `✓ দেওয়া হয়েছে (${serialGivenCount})`,
               },
               {
                 id: "starred",
@@ -910,7 +944,7 @@ export default function VoterSearchDashboard({
             {voters.length === 0
               ? "এই এলাকায় এখনো কোনো ফাইল বা ভোটার যুক্ত করা হয়নি"
               : searchBy === "serialGiven" && !rawQuery
-              ? "এখনো কাউকে সিরিয়াল দেওয়া হয়েছে হিসেবে মার্ক করা হয়নি"
+              ? "এখনো কাউকে সিরিয়াল দেওয়া হয়েছে হিসেবে মার্ক করা হয়নি"
               : searchBy === "starred" && !rawQuery
               ? "এখনো কাউকে গুরুত্বপূর্ণ (★) তালিকায় যোগ করা হয়নি"
               : `“${searchQuery}” নামে কোনো ভোটার পাওয়া যায়নি`}
@@ -919,7 +953,7 @@ export default function VoterSearchDashboard({
             {voters.length === 0
               ? "উপরের “আরও ফাইল যোগ” বাটনে ক্লিক করে এই এলাকার PDF, Excel বা Word ফাইল আপলোড করুন"
               : searchBy === "serialGiven" && !rawQuery
-              ? "কারো সিরিয়াল দেওয়া হয়ে গেলে কার্ডের উপরের “✓ সিরিয়াল দেওয়া হয়েছে” বাটনে চাপ দিন"
+              ? "কারো সিরিয়াল দেওয়া হয়ে গেলে কার্ডের উপরের “✓ সিরিয়াল দেওয়া হয়েছে” বাটনে চাপ দিন"
               : searchBy === "starred" && !rawQuery
               ? "যেকোনো ভোটার কার্ডের উপরের ডান পাশের স্টার (★) বাটনে চাপ দিলে এখানে জমা হবে"
               : "বানান পরিবর্তন করে অথবা “সব তথ্য” ট্যাবে ক্লিক করে আবার চেষ্টা করুন"}
@@ -931,7 +965,7 @@ export default function VoterSearchDashboard({
             {visibleResults.map(({ voter, isFuzzy }, idx) => {
               const uid = voter._uid || `${voter.voterNo}-${voter.serial}-${idx}`;
               const isCopied = copiedId === uid;
-              const familyRelations = familyMap.get(uid) || [];
+              const familyRelations = visibleFamilyMap.get(uid) || [];
 
               return (
                 <div
@@ -1075,7 +1109,7 @@ export default function VoterSearchDashboard({
                       </div>
                     </div>
 
-                    {/* সিরিয়াল দেওয়া হয়েছে টগল বাটন */}
+                    {/* সিরিয়াল দেওয়া হয়েছে টগল বাটন */}
                     <div className="mt-2.5 pt-2 border-t border-emerald-200/60 flex items-center justify-between">
                       <button
                         type="button"
@@ -1093,8 +1127,8 @@ export default function VoterSearchDashboard({
                         />
                         <span>
                           {voter.isSerialGiven
-                            ? "✓ সিরিয়াল দেওয়া হয়েছে"
-                            : "সিরিয়াল দেওয়া হয়েছে মার্ক করুন"}
+                            ? "✓ সিরিয়াল দেওয়া হয়েছে"
+                            : "সিরিয়াল দেওয়া হয়েছে মার্ক করুন"}
                         </span>
                       </button>
                     </div>
@@ -1486,4 +1520,4 @@ export default function VoterSearchDashboard({
       )}
     </div>
   );
-          }
+}

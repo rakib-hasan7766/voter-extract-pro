@@ -23,13 +23,9 @@ type PaperWidth = "58mm" | "80mm";
 
 interface PrintFieldOptions {
   serial: boolean;
-  voterNo: boolean;
   fatherOrHusband: boolean;
   motherName: boolean;
-  nidOrBirth: boolean;
-  occupation: boolean;
   address: boolean;
-  areaName: boolean;
 }
 
 const WATERMARK_STORAGE_KEY = "voter_mini_print_marka_logo_v1";
@@ -38,7 +34,6 @@ const CUSTOM_BANNER_ENABLED_KEY = "voter_mini_print_custom_banner_enabled_v1";
 
 export default function MiniPrintModal({
   voter,
-  areaName,
   onClose,
 }: MiniPrintModalProps) {
   const [paperWidth, setPaperWidth] = useState<PaperWidth>("58mm");
@@ -53,13 +48,9 @@ export default function MiniPrintModal({
 
   const [fields, setFields] = useState<PrintFieldOptions>({
     serial: true,
-    voterNo: true,
     fatherOrHusband: true,
-    motherName: false,
-    nidOrBirth: false,
-    occupation: false,
+    motherName: true,
     address: true,
-    areaName: true,
   });
 
   useEffect(() => {
@@ -160,30 +151,18 @@ export default function MiniPrintModal({
     if (fields.serial && voter.serial) {
       lines.push({ label: "সিরিয়াল", value: `#${voter.serial}` });
     }
-    if (fields.voterNo && voter.voterNo) {
-      lines.push({ label: "ভোটার নং", value: voter.voterNo });
-    }
     if (fields.fatherOrHusband && voter.fatherName) {
       lines.push({ label: "পিতা/স্বামী", value: voter.fatherName });
     }
     if (fields.motherName && voter.motherName) {
       lines.push({ label: "মাতা", value: voter.motherName });
     }
-    if (fields.nidOrBirth && voter.dob) {
-      lines.push({ label: "জন্ম তারিখ", value: voter.dob });
-    }
-    if (fields.occupation && voter.occupation) {
-      lines.push({ label: "পেশা", value: voter.occupation });
-    }
     if (fields.address && voter.address) {
       lines.push({ label: "ঠিকানা", value: voter.address });
     }
-    if (fields.areaName && areaName) {
-      lines.push({ label: "এলাকা", value: areaName });
-    }
 
     return lines;
-  }, [fields, voter, areaName]);
+  }, [fields, voter]);
 
   const buildPlainSlipText = () => {
     const nameLine = `নাম: ${voter.name || "-"}`;
@@ -509,13 +488,9 @@ export default function MiniPrintModal({
 
   const fieldChips: { key: keyof PrintFieldOptions; label: string }[] = [
     { key: "serial", label: "সিরিয়াল" },
-    { key: "voterNo", label: "ভোটার নং" },
     { key: "fatherOrHusband", label: "পিতা/স্বামী" },
     { key: "motherName", label: "মাতার নাম" },
-    { key: "nidOrBirth", label: "জন্ম তারিখ" },
-    { key: "occupation", label: "পেশা" },
     { key: "address", label: "ঠিকানা" },
-    { key: "areaName", label: "এলাকা" },
   ];
 
   return (

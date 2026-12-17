@@ -329,7 +329,7 @@ export default function MiniPrintModal({
     if (fields.serial && voter.serial) {
       rows.push({
         icon: "▪",
-        label: "ভোটার সিরিয়াল নং",
+        label: "সিরিয়াল নং",
         value: voter.serial,
       });
     }

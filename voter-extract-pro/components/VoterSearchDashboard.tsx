@@ -376,7 +376,7 @@ export default function VoterSearchDashboard({
   const [isListening, setIsListening] = useState<boolean>(false);
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
 
-  const [selectedFamilyRoot, setSelectedFamilyRoot] = useState<VoterWithSource | null>(null);
+  const [selectedFamilyRootUid, setSelectedFamilyRootUid] = useState<string | null>(null);
   const [printVoter, setPrintVoter] = useState<VoterWithSource | null>(null);
 
   const addMoreInputRef = useRef<HTMLInputElement>(null);
@@ -418,6 +418,12 @@ export default function VoterSearchDashboard({
       birthYear: extractBirthYear(v.dob),
     }));
   }, [voters]);
+
+  const selectedFamilyRoot = useMemo(() => {
+    if (!selectedFamilyRootUid) return null;
+    const found = preparedVoters.find((item) => item.uid === selectedFamilyRootUid);
+    return found ? { voter: found.voter, uid: found.uid } : null;
+  }, [selectedFamilyRootUid, preparedVoters]);
 
   const handleVoiceSearch = () => {
     if (typeof window === "undefined") return;
@@ -610,8 +616,11 @@ export default function VoterSearchDashboard({
 
   const activeFamilyRelations = useMemo(() => {
     if (!selectedFamilyRoot) return [];
-    const rootUid = selectedFamilyRoot._uid || "";
-    return computeFamilyForTarget(selectedFamilyRoot, rootUid, preparedVoters);
+    return computeFamilyForTarget(
+      selectedFamilyRoot.voter,
+      selectedFamilyRoot.uid,
+      preparedVoters
+    );
   }, [selectedFamilyRoot, preparedVoters]);
 
   return (
@@ -1192,7 +1201,7 @@ export default function VoterSearchDashboard({
                       <div className="pt-1">
                         <button
                           type="button"
-                          onClick={() => setSelectedFamilyRoot(voter)}
+                          onClick={() => setSelectedFamilyRootUid(uid)}
                           className="w-full flex items-center justify-between gap-2 rounded-xl border border-teal-300/80 bg-gradient-to-r from-teal-50 to-emerald-50 hover:from-teal-100 hover:to-emerald-100 px-3 py-2 text-xs font-bold text-teal-900 transition cursor-pointer"
                         >
                           <div className="flex items-center gap-1.5 truncate">
@@ -1273,7 +1282,7 @@ export default function VoterSearchDashboard({
       {/* ভিজ্যুয়াল ফ্যামিলি ট্রি (বংশলতিকা) পপ-আপ মোডাল */}
       {selectedFamilyRoot && (
         <div
-          onClick={() => setSelectedFamilyRoot(null)}
+          onClick={() => setSelectedFamilyRootUid(null)}
           className="fixed inset-0 z-50 bg-slate-900/65 flex items-center justify-center p-3 sm:p-6"
         >
           <div
@@ -1284,19 +1293,19 @@ export default function VoterSearchDashboard({
               <div>
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 mb-1">
                   <HeartHandshake className="h-4 w-4" />
-                  <span>ভিজ্যুয়াল ফ্যামিলি ট্রি (বংশতালিকা)</span>
+                  <span>ভিজ্যুয়াল ফ্যামিলি ট্রি (বংশলতিকা)</span>
                 </div>
                 <h3 className="text-base sm:text-lg font-extrabold leading-snug">
-                  {selectedFamilyRoot.name} এর পরিবার
+                  {selectedFamilyRoot.voter.name} এর পরিবার
                 </h3>
                 <p className="text-xs text-emerald-100/90 mt-0.5">
-                  ঠিকানা: {selectedFamilyRoot.address}
+                  ঠিকানা: {selectedFamilyRoot.voter.address}
                 </p>
               </div>
 
               <button
                 type="button"
-                onClick={() => setSelectedFamilyRoot(null)}
+                onClick={() => setSelectedFamilyRootUid(null)}
                 className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white transition cursor-pointer"
               >
                 <X className="h-5 w-5" />
@@ -1321,6 +1330,7 @@ export default function VoterSearchDashboard({
 
                 const renderNodeCard = (
                   v: VoterWithSource,
+                  nodeUid: string,
                   roleLabel: RelationType | "নির্বাচিত ভোটার",
                   theme: "parent" | "root" | "ownSibling" | "possibleSibling" | "child",
                   keyStr: string
@@ -1372,6 +1382,27 @@ export default function VoterSearchDashboard({
                         <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
+                            onClick={() => onToggleStar(nodeUid)}
+                            className={`inline-flex items-center justify-center rounded-lg border p-1.5 transition cursor-pointer ${
+                              v.isStarred
+                                ? "border-amber-400 bg-amber-400 text-white"
+                                : "border-amber-200 bg-white text-amber-500 hover:border-amber-400 hover:bg-amber-50"
+                            }`}
+                            title={
+                              v.isStarred
+                                ? "গুরুত্বপূর্ণ তালিকা থেকে সরান"
+                                : "গুরুত্বপূর্ণ তালিকায় সেভ করুন"
+                            }
+                          >
+                            <Star
+                              className={`h-3 w-3 ${
+                                v.isStarred ? "fill-white text-white" : ""
+                              }`}
+                            />
+                          </button>
+
+                          <button
+                            type="button"
                             onClick={() => setPrintVoter(v)}
                             className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-white px-2 py-1.5 text-[11px] font-bold text-teal-800 hover:border-teal-400 hover:bg-teal-600 hover:text-white transition cursor-pointer"
                             title="Custom ও Share Mini Print"
@@ -1397,6 +1428,29 @@ export default function VoterSearchDashboard({
                             <span>কপি</span>
                           </button>
                         </div>
+                      </div>
+
+                      <div className="mt-2.5">
+                        <button
+                          type="button"
+                          onClick={() => onToggleSerialGiven(nodeUid)}
+                          className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                            v.isSerialGiven
+                              ? "border-emerald-600 bg-emerald-600 text-white shadow-2xs"
+                              : "border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50"
+                          }`}
+                        >
+                          <CheckCircle2
+                            className={`h-3.5 w-3.5 ${
+                              v.isSerialGiven ? "text-white" : "text-emerald-600"
+                            }`}
+                          />
+                          <span>
+                            {v.isSerialGiven
+                              ? "✓ সিরিয়াল দেওয়া হয়েছে"
+                              : "সিরিয়াল দেওয়া হয়েছে মার্ক করুন"}
+                          </span>
+                        </button>
                       </div>
 
                       <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -1448,21 +1502,23 @@ export default function VoterSearchDashboard({
                       </p>
                       {parents.length > 0 ? (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          {parents.map((p, idx) =>
-                            renderNodeCard(
+                          {parents.map((p, idx) => {
+                            const pUid = p.voter._uid || `parent-${idx}`;
+                            return renderNodeCard(
                               p.voter,
+                              pUid,
                               p.relation,
                               "parent",
-                              `tree-parent-${idx}-${p.voter._uid}`
-                            )
-                          )}
+                              `tree-parent-${idx}-${pUid}`
+                            );
+                          })}
                         </div>
                       ) : (
                         <div className="rounded-2xl border border-dashed border-indigo-300 bg-indigo-50/40 px-4 py-2.5 text-center text-xs text-slate-700">
                           <span className="font-bold text-indigo-900">পিতা/স্বামী:</span>{" "}
-                          {selectedFamilyRoot.fatherName} &nbsp;|&nbsp;{" "}
+                          {selectedFamilyRoot.voter.fatherName} &nbsp;|&nbsp;{" "}
                           <span className="font-bold text-indigo-900">মাতা:</span>{" "}
-                          {selectedFamilyRoot.motherName}
+                          {selectedFamilyRoot.voter.motherName}
                         </div>
                       )}
                     </div>
@@ -1475,21 +1531,24 @@ export default function VoterSearchDashboard({
                       </p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {renderNodeCard(
-                          selectedFamilyRoot,
+                          selectedFamilyRoot.voter,
+                          selectedFamilyRoot.uid,
                           "নির্বাচিত ভোটার",
                           "root",
-                          `tree-root-${selectedFamilyRoot._uid}`
+                          `tree-root-${selectedFamilyRoot.uid}`
                         )}
                         {sameGen.map((s, idx) => {
+                          const sUid = s.voter._uid || `sib-${idx}`;
                           const nodeTheme =
                             s.relation === "আপন ভাই / বোন"
                               ? "ownSibling"
                               : "possibleSibling";
                           return renderNodeCard(
                             s.voter,
+                            sUid,
                             s.relation,
                             nodeTheme,
-                            `tree-sib-${idx}-${s.voter._uid}`
+                            `tree-sib-${idx}-${sUid}`
                           );
                         })}
                       </div>
@@ -1503,14 +1562,16 @@ export default function VoterSearchDashboard({
                             প্রজন্ম ৩ • সন্তানগণ ({children.length} জন)
                           </p>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            {children.map((c, idx) =>
-                              renderNodeCard(
+                            {children.map((c, idx) => {
+                              const cUid = c.voter._uid || `child-${idx}`;
+                              return renderNodeCard(
                                 c.voter,
+                                cUid,
                                 "সন্তান",
                                 "child",
-                                `tree-child-${idx}-${c.voter._uid}`
-                              )
-                            )}
+                                `tree-child-${idx}-${cUid}`
+                              );
+                            })}
                           </div>
                         </div>
                       </>

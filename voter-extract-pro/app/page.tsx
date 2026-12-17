@@ -43,7 +43,7 @@ const CLOUD_PUSH_DEBOUNCE_MS = 400; // দ্রুত পরপর ক্লি
 const WELCOME_POPUP_SESSION_KEY = "voter_extract_welcome_seen";
 
 const SCROLL_NOTICE_TEXT =
-  "নোটিস: সিরিয়াল দেওয়ার পর অবশ্যই ✓ সিরিয়াল দেওয়া হয়েছে মার্ক করুন • পরিবারের অন্য সদস্যদের দেখতে কার্ডের ফ্যামিলি ট্রি চাপুন • নতুন লিস্ট অটো আপডেট হয়।";
+  "নোটিশ: সিরিয়াল দেওয়ার পর অবশ্যই ✓ সিরিয়াল দেওয়া হয়েছে মার্ক করুন • পরিবারের অন্য সদস্যদের দেখতে কার্ডের ফ্যামিলি ট্রি চাপুন • নতুন লিস্ট অটো আপডেট হয়।";
 
 function createDefaultArea(index = 1, uniqueSuffix?: string): AreaWorkspace {
   const idPart = uniqueSuffix ? `${index}_${uniqueSuffix}` : `${index}`;

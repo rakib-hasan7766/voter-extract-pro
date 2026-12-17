@@ -44,28 +44,6 @@ const ROLE_OPTIONS: { id: CandidateRole; label: string; candidateTitle: string }
   { id: "mp", label: "সংসদ সদস্য", candidateTitle: "সংসদ সদস্য পদপ্রার্থী" },
 ];
 
-function drawRoundedPill(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  radius: number
-) {
-  const r = Math.min(radius, h / 2, w / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
-}
-
 export default function MiniPrintModal({
   voter,
   onClose,
@@ -79,7 +57,9 @@ export default function MiniPrintModal({
 
   const [candidateRole, setCandidateRole] = useState<CandidateRole>("member");
 
-  const [customBannerText, setCustomBannerText] = useState<string>("");
+  const [customBannerText, setCustomBannerText] = useState<string>(
+    "ভোট দিন, আপনার অধিকার নিশ্চিত করুন"
+  );
   const [isBannerEnabled, setIsBannerEnabled] = useState<boolean>(true);
 
   const markaInputRef = useRef<HTMLInputElement>(null);
@@ -239,31 +219,55 @@ export default function MiniPrintModal({
     return customBannerText.trim();
   }, [isBannerEnabled, customBannerText]);
 
-  const slipLines = useMemo(() => {
-    const lines: { label: string; value: string }[] = [];
+  const slipRows = useMemo(() => {
+    const rows: { icon: string; label: string; value: string }[] = [];
+
+    rows.push({
+      icon: "👤",
+      label: "ভোটারের নাম",
+      value: voter.name || "-",
+    });
 
     if (fields.serial && voter.serial) {
-      lines.push({ label: "সিরিয়াল", value: `#${voter.serial}` });
+      rows.push({
+        icon: "🔢",
+        label: "ভোটার সিরিয়াল নং",
+        value: voter.serial,
+      });
     }
     if (fields.fatherOrHusband && voter.fatherName) {
-      lines.push({ label: "পিতা/স্বামী", value: voter.fatherName });
+      rows.push({
+        icon: "👨",
+        label: "পিতা/স্বামী",
+        value: voter.fatherName,
+      });
     }
     if (fields.motherName && voter.motherName) {
-      lines.push({ label: "মাতা", value: voter.motherName });
+      rows.push({
+        icon: "👩",
+        label: "মাতার নাম",
+        value: voter.motherName,
+      });
     }
     if (fields.address && voter.address) {
-      lines.push({ label: "ঠিকানা", value: voter.address });
+      rows.push({
+        icon: "📍",
+        label: "ঠিকানা",
+        value: voter.address,
+      });
     }
 
-    return lines;
+    return rows;
   }, [fields, voter]);
 
   const effectiveScale = isTwoByOneLayout ? Math.max(0.85, slipScale) : slipScale;
 
   const buildPlainSlipText = () => {
-    const parts: string[] = [activeCandidateTitle];
-    parts.push(`নাম: ${voter.name || "-"}`);
-    slipLines.forEach((item) => parts.push(`${item.label}: ${item.value}`));
+    const parts: string[] = [
+      "ভোটার তথ্য স্লিপ",
+      activeCandidateTitle,
+      ...slipRows.map((item) => `${item.label} : ${item.value}`),
+    ];
     if (activeBanner) {
       parts.push(activeBanner);
     }
@@ -289,21 +293,23 @@ export default function MiniPrintModal({
         ? 480
         : 600
       : paperWidth === "58mm"
-      ? 384
+      ? 400
       : 540;
     const canvasWidth = Math.round(baseWidth * effectiveScale);
-    const padding = Math.max(12, Math.round(18 * effectiveScale));
-    const contentWidth = canvasWidth - padding * 2;
+    const padX = Math.max(14, Math.round(20 * effectiveScale));
+    const padY = Math.max(14, Math.round(18 * effectiveScale));
+    const contentWidth = canvasWidth - padX * 2;
 
     const tempCanvas = document.createElement("canvas");
     const tempCtx = tempCanvas.getContext("2d");
     if (!tempCtx) return null;
 
-    const nameFontSize = Math.max(15, Math.round(22 * effectiveScale));
-    const pillFontSize = Math.max(11, Math.round(13.5 * effectiveScale));
-    const rowFontSize = Math.max(12, Math.round(17.5 * effectiveScale));
-    const bannerFontSize = Math.max(13, Math.round(18.5 * effectiveScale));
-    const footerFontSize = Math.max(10, Math.round(13 * effectiveScale));
+    const titleFontSize = Math.max(15, Math.round(22 * effectiveScale));
+    const subFontSize = Math.max(10, Math.round(13.5 * effectiveScale));
+    const labelFontSize = Math.max(11, Math.round(16 * effectiveScale));
+    const valueFontSize = Math.max(11.5, Math.round(17 * effectiveScale));
+    const bannerFontSize = Math.max(11, Math.round(15 * effectiveScale));
+    const footerFontSize = Math.max(10, Math.round(12.5 * effectiveScale));
 
     const wrapLines = (text: string, font: string, maxW: number): string[] => {
       tempCtx.font = font;
@@ -323,47 +329,28 @@ export default function MiniPrintModal({
       return out.length > 0 ? out : [text];
     };
 
-    tempCtx.font = `bold ${pillFontSize}px sans-serif`;
-    const pillPadX = Math.max(11, Math.round(16 * effectiveScale));
-    const pillH = Math.max(19, Math.round(pillFontSize * 1.4));
-    const measuredPillW = tempCtx.measureText(activeCandidateTitle).width + pillPadX * 2;
-    const maxPillW = contentWidth * 0.46;
-    const pillW = Math.min(maxPillW, Math.max(measuredPillW, Math.round(86 * effectiveScale)));
+    const labelColW = Math.round(contentWidth * 0.42);
+    const colonColW = Math.round(14 * effectiveScale);
+    const valueColW = contentWidth - labelColW - colonColW - Math.round(24 * effectiveScale);
 
-    const nameText = voter.name || "নাম নেই";
-    const nameColWidth = Math.max(contentWidth * 0.48, contentWidth - pillW - 10);
-
-    const wrappedName = wrapLines(nameText, `bold ${nameFontSize}px sans-serif`, nameColWidth);
-
-    const wrappedRows = slipLines.map((item) => ({
-      lines: wrapLines(
-        `${item.label}: ${item.value}`,
-        `${rowFontSize}px sans-serif`,
-        contentWidth
-      ),
+    const measuredRows = slipRows.map((r) => ({
+      icon: r.icon,
+      label: r.label,
+      valueLines: wrapLines(r.value, `bold ${valueFontSize}px sans-serif`, valueColW),
     }));
 
-    const wrappedBanner = activeBanner
-      ? wrapLines(activeBanner, `bold ${bannerFontSize}px sans-serif`, contentWidth)
-      : [];
-
-    const topHeight =
-      Math.max(wrappedName.length * (nameFontSize + 6), pillH + 2) +
-      Math.round(10 * effectiveScale);
-    const rowsHeight = wrappedRows.reduce(
-      (sum, r) => sum + r.lines.length * (rowFontSize + 5) + Math.round(4 * effectiveScale),
+    const rowsTotalHeight = measuredRows.reduce(
+      (sum, item) =>
+        sum +
+        Math.max(labelFontSize + 6, item.valueLines.length * (valueFontSize + 6)) +
+        Math.round(8 * effectiveScale),
       0
     );
-    const middleBandHeight = Math.max(
-      Math.round(78 * effectiveScale),
-      rowsHeight + Math.round(12 * effectiveScale)
-    );
-    const bannerHeight =
-      wrappedBanner.length > 0
-        ? wrappedBanner.length * (bannerFontSize + 6) + Math.round(14 * effectiveScale)
-        : 0;
-    const totalHeight =
-      padding * 2 + topHeight + middleBandHeight + bannerHeight + Math.round(36 * effectiveScale);
+
+    const headerHeight = Math.round(78 * effectiveScale);
+    const bannerHeight = activeBanner ? Math.round(34 * effectiveScale) : 0;
+    const footerHeight = Math.round(28 * effectiveScale);
+    const totalHeight = padY * 2 + headerHeight + rowsTotalHeight + bannerHeight + footerHeight;
 
     const canvas = document.createElement("canvas");
     canvas.width = canvasWidth;
@@ -371,110 +358,147 @@ export default function MiniPrintModal({
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
 
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = "#fcf6f2";
     ctx.fillRect(0, 0, canvasWidth, totalHeight);
 
-    let y = padding;
-    ctx.fillStyle = "#000000";
-    ctx.textAlign = "left";
-    ctx.font = `bold ${nameFontSize}px sans-serif`;
-    for (const line of wrappedName) {
-      ctx.fillText(line, padding, y + nameFontSize);
-      y += nameFontSize + 6;
-    }
+    let y = padY;
 
-    const pillX = canvasWidth - padding - pillW;
-    const pillY = padding + 1;
+    const badgeRadius = Math.round(24 * effectiveScale);
+    const badgeCenterX = padX + badgeRadius;
+    const badgeCenterY = y + badgeRadius;
+
     ctx.save();
-    drawRoundedPill(ctx, pillX, pillY, pillW, pillH, pillH / 2);
-    ctx.fillStyle = "#ffffff";
-    ctx.fill();
-    ctx.lineWidth = Math.max(1.5, 1.8 * effectiveScale);
-    ctx.strokeStyle = "#000000";
-    ctx.stroke();
-
-    ctx.fillStyle = "#000000";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = `bold ${pillFontSize}px sans-serif`;
-    ctx.fillText(activeCandidateTitle, pillX + pillW / 2, pillY + pillH / 2 + 0.5, pillW - 10);
-    ctx.restore();
-
-    y = padding + topHeight;
-    const topDashY = y;
     ctx.beginPath();
-    ctx.setLineDash([6, 4]);
-    ctx.moveTo(padding, topDashY);
-    ctx.lineTo(canvasWidth - padding, topDashY);
+    ctx.arc(badgeCenterX, badgeCenterY, badgeRadius, 0, Math.PI * 2);
+    ctx.strokeStyle = "#4b2c2a";
+    ctx.lineWidth = Math.max(1.5, 2 * effectiveScale);
     ctx.stroke();
-    ctx.setLineDash([]);
-
-    const middleStartY = topDashY + Math.round(6 * effectiveScale);
-    const middleEndY = middleStartY + middleBandHeight;
 
     if (watermarkUrl) {
       const logoImg = await loadImageElement(watermarkUrl);
       if (logoImg) {
-        const maxLogoW = contentWidth * 0.54;
-        const maxLogoH = Math.max(Math.round(48 * effectiveScale), middleBandHeight * 0.78);
-        const ratio = Math.min(maxLogoW / logoImg.width, maxLogoH / logoImg.height);
-        const drawW = logoImg.width * ratio;
-        const drawH = logoImg.height * ratio;
-        const drawX = (canvasWidth - drawW) / 2;
-        const drawY = middleStartY + (middleBandHeight - drawH) / 2;
-
         ctx.save();
-        ctx.globalAlpha = watermarkOpacity;
-        ctx.drawImage(logoImg, drawX, drawY, drawW, drawH);
+        ctx.beginPath();
+        ctx.arc(badgeCenterX, badgeCenterY, badgeRadius - 3, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.globalAlpha = Math.max(0.55, watermarkOpacity * 4);
+        const r = Math.min((badgeRadius * 1.6) / logoImg.width, (badgeRadius * 1.6) / logoImg.height);
+        const dw = logoImg.width * r;
+        const dh = logoImg.height * r;
+        ctx.drawImage(logoImg, badgeCenterX - dw / 2, badgeCenterY - dh / 2, dw, dh);
         ctx.restore();
       }
-    }
-
-    let rowY = middleStartY + Math.round(2 * effectiveScale);
-    ctx.fillStyle = "#000000";
-    ctx.textAlign = "left";
-    ctx.textBaseline = "alphabetic";
-    ctx.font = `${rowFontSize}px sans-serif`;
-    for (const row of wrappedRows) {
-      for (const line of row.lines) {
-        ctx.fillText(line, padding, rowY + rowFontSize * 0.85);
-        rowY += rowFontSize + 5;
-      }
-      rowY += Math.round(4 * effectiveScale);
-    }
-
-    y = middleEndY;
-    ctx.beginPath();
-    ctx.setLineDash([6, 4]);
-    ctx.moveTo(padding, y);
-    ctx.lineTo(canvasWidth - padding, y);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    if (wrappedBanner.length > 0) {
-      y += bannerFontSize + Math.round(4 * effectiveScale);
+    } else {
+      ctx.fillStyle = "#4b2c2a";
+      ctx.font = `bold ${Math.round(11 * effectiveScale)}px sans-serif`;
       ctx.textAlign = "center";
-      ctx.font = `bold ${bannerFontSize}px sans-serif`;
-      ctx.fillStyle = "#000000";
-      for (const line of wrappedBanner) {
-        ctx.fillText(line, canvasWidth / 2, y);
-        y += bannerFontSize + 6;
+      ctx.textBaseline = "middle";
+      ctx.fillText(activeCandidateTitle.split(" ")[0], badgeCenterX, badgeCenterY);
+    }
+    ctx.restore();
+
+    const pillLeft = padX + badgeRadius * 2 + Math.round(10 * effectiveScale);
+    const pillW = Math.max(Math.round(140 * effectiveScale), canvasWidth - padX - pillLeft);
+    const pillH = Math.round(36 * effectiveScale);
+    const pillR = pillH / 2;
+
+    ctx.save();
+    ctx.fillStyle = "#5c3432";
+    ctx.beginPath();
+    ctx.moveTo(pillLeft + pillR, y);
+    ctx.lineTo(pillLeft + pillW - pillR, y);
+    ctx.quadraticCurveTo(pillLeft + pillW, y, pillLeft + pillW, y + pillR);
+    ctx.lineTo(pillLeft + pillW, y + pillH - pillR);
+    ctx.quadraticCurveTo(pillLeft + pillW, y + pillH, pillLeft + pillW - pillR, y + pillH);
+    ctx.lineTo(pillLeft + pillR, y + pillH);
+    ctx.quadraticCurveTo(pillLeft, y + pillH, pillLeft, y + pillH - pillR);
+    ctx.lineTo(pillLeft, y + pillR);
+    ctx.quadraticCurveTo(pillLeft, y, pillLeft + pillR, y);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `bold ${titleFontSize}px sans-serif`;
+    ctx.fillText("ভোটার তথ্য স্লিপ", pillLeft + pillW / 2, y + pillH / 2 + 1, pillW - 16);
+    ctx.restore();
+
+    ctx.fillStyle = "#4b2c2a";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.font = `bold ${subFontSize}px sans-serif`;
+    ctx.fillText(
+      `${activeCandidateTitle} • তথ্য যাচাই করুন`,
+      pillLeft + pillW / 2,
+      y + pillH + Math.round(6 * effectiveScale),
+      pillW
+    );
+
+    y += headerHeight;
+
+    let rowY = y + Math.round(4 * effectiveScale);
+    for (const item of measuredRows) {
+      const iconX = padX;
+      const labelStartX = padX + Math.round(24 * effectiveScale);
+      const colonX = padX + labelColW;
+      const valStartX = colonX + colonColW;
+
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = "#4b2c2a";
+      ctx.font = `${labelFontSize}px sans-serif`;
+      ctx.fillText(item.icon, iconX, rowY);
+      ctx.fillText(item.label, labelStartX, rowY);
+
+      ctx.font = `bold ${labelFontSize}px sans-serif`;
+      ctx.fillText(":", colonX, rowY);
+
+      ctx.fillStyle = "#1e1b18";
+      ctx.font = `bold ${valueFontSize}px sans-serif`;
+      let vLineY = rowY;
+      for (const vLine of item.valueLines) {
+        ctx.fillText(vLine, valStartX, vLineY);
+        vLineY += valueFontSize + 6;
       }
 
-      y += Math.round(3 * effectiveScale);
-      ctx.beginPath();
-      ctx.setLineDash([6, 4]);
-      ctx.moveTo(padding, y);
-      ctx.lineTo(canvasWidth - padding, y);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      const blockH = Math.max(
+        labelFontSize + 6,
+        item.valueLines.length * (valueFontSize + 6)
+      );
+      rowY += blockH + Math.round(8 * effectiveScale);
     }
 
-    y += footerFontSize + Math.round(7 * effectiveScale);
+    y = rowY + Math.round(4 * effectiveScale);
+
+    if (activeBanner) {
+      ctx.strokeStyle = "#5c3432";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(padX, y + bannerHeight / 2);
+      ctx.lineTo(padX + Math.round(28 * effectiveScale), y + bannerHeight / 2);
+      ctx.moveTo(canvasWidth - padX - Math.round(28 * effectiveScale), y + bannerHeight / 2);
+      ctx.lineTo(canvasWidth - padX, y + bannerHeight / 2);
+      ctx.stroke();
+
+      ctx.fillStyle = "#3b201f";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = `bold ${bannerFontSize}px sans-serif`;
+      ctx.fillText(
+        activeBanner,
+        canvasWidth / 2,
+        y + bannerHeight / 2,
+        contentWidth - Math.round(70 * effectiveScale)
+      );
+      y += bannerHeight;
+    }
+
+    ctx.fillStyle = "#64748b";
     ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
     ctx.font = `${footerFontSize}px sans-serif`;
-    ctx.fillStyle = "#334155";
-    ctx.fillText("Developed by Rakib Hasan", canvasWidth / 2, y);
+    ctx.fillText("Developed by Rakib Hasan", canvasWidth / 2, y + footerHeight / 2);
 
     return await new Promise<Blob | null>((resolve) => {
       canvas.toBlob((blob) => resolve(blob), "image/png");
@@ -494,43 +518,11 @@ export default function MiniPrintModal({
       paperWidth === "58mm" ? 54 : 74,
       Number((baseWidthMm * effectiveScale).toFixed(1))
     );
-    const fontScale = effectiveScale;
+    const s = effectiveScale;
 
-    const watermarkBlock = watermarkUrl
-      ? `
-        <img
-          src="${watermarkUrl}"
-          alt="Watermark"
-          style="
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            max-width: 62%;
-            max-height: 78%;
-            opacity: ${watermarkOpacity};
-            pointer-events: none;
-            z-index: 0;
-          "
-        />
-      `
-      : "";
-
-    const bannerBlock = activeBanner
-      ? `
-        <div style="
-          margin-top: ${Math.round(4 * fontScale)}px;
-          padding: ${Math.round(4 * fontScale)}px ${Math.round(3 * fontScale)}px;
-          border-bottom: 1px dashed #000;
-          text-align: center;
-          font-size: ${(11.5 * fontScale).toFixed(1)}px;
-          font-weight: 800;
-          line-height: 1.3;
-        ">
-          ${activeBanner}
-        </div>
-      `
-      : "";
+    const badgeInner = watermarkUrl
+      ? `<img src="${watermarkUrl}" alt="Marka" style="width:100%;height:100%;object-fit:contain;border-radius:9999px;" />`
+      : `<span style="font-size:${(8 * s).toFixed(1)}px;font-weight:900;color:#4b2c2a;">${activeCandidateTitle.split(" ")[0]}</span>`;
 
     const slipHtml = `
       <!DOCTYPE html>
@@ -543,97 +535,124 @@ export default function MiniPrintModal({
             size: ${paperSizeMm} auto;
             margin: 1.5mm;
           }
-          * {
-            box-sizing: border-box;
-          }
+          * { box-sizing: border-box; }
           body {
-            position: relative;
             font-family: "Noto Sans Bengali", "Hind Siliguri", Arial, sans-serif;
             width: ${printWidthMm}mm;
             margin: 0 auto;
-            padding: 1mm 0;
-            color: #000000;
-            background: #ffffff;
+            padding: 1.5mm;
+            color: #1e1b18;
+            background: #fcf6f2;
           }
-          .slip-content {
-            position: relative;
-            z-index: 1;
-          }
-          .top-header {
+          .slip-head {
             display: flex;
             align-items: center;
-            justify-content: space-between;
-            gap: 4px;
-            margin-bottom: ${Math.round(4 * fontScale)}px;
-            padding-bottom: ${Math.round(4 * fontScale)}px;
-            border-bottom: 1px dashed #000;
+            gap: ${(6 * s).toFixed(1)}px;
+            margin-bottom: ${(6 * s).toFixed(1)}px;
           }
-          .voter-name {
-            font-size: ${(13.5 * fontScale).toFixed(1)}px;
-            font-weight: 900;
-            line-height: 1.2;
-            word-break: break-word;
-            flex: 1;
-          }
-          .top-role-pill {
-            font-size: ${(8.8 * fontScale).toFixed(1)}px;
-            font-weight: 800;
-            line-height: 1.05;
-            padding: ${(2 * fontScale).toFixed(1)}px ${(7.5 * fontScale).toFixed(1)}px;
-            border: 1.4px solid #000;
+          .mark-circle {
+            width: ${(28 * s).toFixed(1)}px;
+            height: ${(28 * s).toFixed(1)}px;
             border-radius: 9999px;
-            white-space: nowrap;
+            border: 1.5px solid #4b2c2a;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            overflow: hidden;
             background: #ffffff;
-            color: #000000;
           }
-          .middle-zone {
-            position: relative;
-            min-height: ${(22 * fontScale).toFixed(1)}mm;
-            padding: 3px 0 4px;
-            border-bottom: 1px dashed #000;
+          .head-right {
+            flex: 1;
+            min-width: 0;
+            text-align: center;
           }
-          .middle-rows {
-            position: relative;
-            z-index: 1;
+          .title-pill {
+            background: #5c3432;
+            color: #ffffff;
+            font-size: ${(12 * s).toFixed(1)}px;
+            font-weight: 900;
+            padding: ${(2.5 * s).toFixed(1)}px ${(8 * s).toFixed(1)}px;
+            border-radius: 9999px;
+            line-height: 1.2;
           }
-          .row {
-            font-size: ${(11 * fontScale).toFixed(1)}px;
-            line-height: 1.35;
-            margin-bottom: ${Math.round(2.5 * fontScale)}px;
+          .sub-title {
+            margin-top: ${(2 * s).toFixed(1)}px;
+            font-size: ${(8.2 * s).toFixed(1)}px;
+            font-weight: 700;
+            color: #4b2c2a;
+            line-height: 1.2;
+          }
+          .info-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: ${(4 * s).toFixed(1)}px;
+          }
+          .info-table td {
+            vertical-align: top;
+            padding: ${(2.2 * s).toFixed(1)}px 1px;
+            font-size: ${(10 * s).toFixed(1)}px;
+            line-height: 1.3;
+          }
+          .lbl-cell {
+            width: 44%;
+            font-weight: 700;
+            color: #4b2c2a;
+          }
+          .col-cell {
+            width: 5%;
+            font-weight: 800;
+            text-align: center;
+          }
+          .val-cell {
+            width: 51%;
+            font-weight: 800;
+            color: #111827;
             word-break: break-word;
           }
-          .label {
-            font-weight: 700;
+          .banner-row {
+            margin-top: ${(6 * s).toFixed(1)}px;
+            padding-top: ${(4 * s).toFixed(1)}px;
+            border-top: 1px dashed #5c3432;
+            text-align: center;
+            font-size: ${(9.2 * s).toFixed(1)}px;
+            font-weight: 800;
+            color: #3b201f;
+            line-height: 1.25;
           }
           .slip-footer {
-            margin-top: ${Math.round(5 * fontScale)}px;
-            padding-top: 2px;
+            margin-top: ${(4 * s).toFixed(1)}px;
             text-align: center;
-            font-size: ${(9 * fontScale).toFixed(1)}px;
-            color: #334155;
+            font-size: ${(8 * s).toFixed(1)}px;
+            color: #64748b;
           }
         </style>
       </head>
       <body>
-        <div class="slip-content">
-          <div class="top-header">
-            <div class="voter-name">${voter.name || "নাম নেই"}</div>
-            <div class="top-role-pill">${activeCandidateTitle}</div>
+        <div class="slip-head">
+          <div class="mark-circle">${badgeInner}</div>
+          <div class="head-right">
+            <div class="title-pill">ভোটার তথ্য স্লিপ</div>
+            <div class="sub-title">${activeCandidateTitle} • তথ্য যাচাই করুন</div>
           </div>
-          <div class="middle-zone">
-            ${watermarkBlock}
-            <div class="middle-rows">
-              ${slipLines
-                .map(
-                  (item) =>
-                    `<div class="row"><span class="label">${item.label}:</span> ${item.value}</div>`
-                )
-                .join("")}
-            </div>
-          </div>
-          ${bannerBlock}
-          <div class="slip-footer">Developed by Rakib Hasan</div>
         </div>
+        <table class="info-table">
+          <tbody>
+            ${slipRows
+              .map(
+                (r) => `
+                  <tr>
+                    <td class="lbl-cell">${r.icon} ${r.label}</td>
+                    <td class="col-cell">:</td>
+                    <td class="val-cell">${r.value}</td>
+                  </tr>
+                `
+              )
+              .join("")}
+          </tbody>
+        </table>
+        ${activeBanner ? `<div class="banner-row">${activeBanner}</div>` : ""}
+        <div class="slip-footer">Developed by Rakib Hasan</div>
         <script>
           window.onload = function () {
             window.print();
@@ -671,7 +690,7 @@ export default function MiniPrintModal({
           navigator.canShare({ files: [file] })
         ) {
           await navigator.share({
-            title: `ভোটার স্লিপ - ${voter.name || ""}`,
+            title: `ভোটার তথ্য স্লিপ - ${voter.name || ""}`,
             text: textToShare,
             files: [file],
           });
@@ -680,7 +699,7 @@ export default function MiniPrintModal({
         }
 
         await navigator.share({
-          title: `ভোটার স্লিপ - ${voter.name || ""}`,
+          title: `ভোটার তথ্য স্লিপ - ${voter.name || ""}`,
           text: textToShare,
         });
         setShareFeedback("শেয়ার মেনু ওপেন হয়েছে।");
@@ -705,11 +724,11 @@ export default function MiniPrintModal({
 
   const previewBaseWidthPx = isTwoByOneLayout
     ? paperWidth === "58mm"
-      ? 248
-      : 296
+      ? 280
+      : 320
     : paperWidth === "58mm"
-    ? 212
-    : 268;
+    ? 248
+    : 296;
   const previewWidthPx = Math.round(previewBaseWidthPx * effectiveScale);
 
   return (
@@ -790,7 +809,7 @@ export default function MiniPrintModal({
           </div>
         </div>
 
-        {/* পদ নির্বাচন (টেক্সট বক্স ছাড়া, অটো সেভ) */}
+        {/* পদ নির্বাচন (অটো সেভ) */}
         <div className="mb-4 rounded-2xl border border-teal-200/90 bg-teal-50/55 p-3">
           <div className="flex items-center justify-between gap-2 mb-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-teal-950">
@@ -828,7 +847,7 @@ export default function MiniPrintModal({
               className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-950"
             >
               <MessageSquarePlus className="h-3.5 w-3.5 text-amber-700" />
-              <span>কাস্টম বার্তা / স্লোগান:</span>
+              <span>নিচের স্লোগান / বার্তা:</span>
             </label>
 
             <button
@@ -849,16 +868,16 @@ export default function MiniPrintModal({
             type="text"
             value={customBannerText}
             onChange={(e) => handleBannerChange(e.target.value)}
-            placeholder="যেমন: অমুক মার্কায় ভোট দিন..."
+            placeholder="যেমন: ভোট দিন, আপনার অধিকার নিশ্চিত করুন"
             className="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 placeholder-slate-400 focus:border-emerald-600 focus:outline-none"
           />
         </div>
 
-        {/* মার্কা / লোগো Watermark সেকশন */}
+        {/* মার্কা / লোগো সেকশন */}
         <div className="mb-4 rounded-2xl border border-emerald-200/80 bg-emerald-50/60 p-3">
           <div className="flex items-center justify-between gap-2 mb-2">
             <span className="text-xs font-extrabold text-emerald-950">
-              মার্কা / লোগো Watermark (সব স্লিপে বসবে):
+              মার্কা / লোগো (বৃত্তাকার হেডারে বসবে):
             </span>
 
             <input
@@ -898,7 +917,7 @@ export default function MiniPrintModal({
                 <img
                   src={watermarkUrl}
                   alt="মার্কা প্রিভিউ"
-                  className="h-8 w-8 rounded-lg object-contain bg-white border border-emerald-200 p-0.5 shrink-0"
+                  className="h-8 w-8 rounded-full object-contain bg-white border border-emerald-200 p-0.5 shrink-0"
                 />
                 <span className="text-[11px] font-semibold text-emerald-900 truncate">
                   মার্কা সেভ আছে
@@ -920,7 +939,7 @@ export default function MiniPrintModal({
             </div>
           ) : (
             <p className="text-[11px] text-slate-600">
-              একবার মার্কা/লোগো আপলোড করলে পরবর্তী সব প্রিন্ট ও শেয়ার স্লিপে স্বয়ংক্রিয়ভাবে যুক্ত হবে।
+              মার্কা/লোগো আপলোড করলে স্লিপের বাম দিকের গোলাকার ব্যাজে স্বয়ংক্রিয়ভাবে বসবে।
             </p>
           )}
         </div>
@@ -952,70 +971,84 @@ export default function MiniPrintModal({
           </div>
         </div>
 
-        {/* লাইভ মিনি স্লিপ প্রিভিউ */}
+        {/* লাইভ ভোটার তথ্য স্লিপ প্রিভিউ */}
         <div className="mb-4 rounded-2xl border border-emerald-200/80 bg-slate-100/80 p-3.5 flex justify-center overflow-x-auto">
           <div
             style={{ width: `${previewWidthPx}px` }}
-            className="shrink-0 bg-white text-black border border-slate-300 rounded-xl p-3 shadow-sm transition-all"
+            className="shrink-0 bg-[#fcf6f2] text-[#1e1b18] border border-[#5c3432]/30 rounded-xl p-3.5 shadow-sm transition-all"
           >
-            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-dashed border-slate-400">
-              <p
-                style={{ fontSize: `${Math.max(11, Math.round(13.5 * effectiveScale))}px` }}
-                className="font-black leading-snug break-words flex-1"
-              >
-                {voter.name || "নাম নেই"}
-              </p>
-              <span
-                style={{
-                  fontSize: `${Math.max(9, Math.round(10 * effectiveScale))}px`,
-                  padding: `${Math.max(2, Math.round(2.5 * effectiveScale))}px ${Math.max(
-                    8,
-                    Math.round(11 * effectiveScale)
-                  )}px`,
-                }}
-                className="inline-flex items-center justify-center rounded-full border border-black bg-white text-black font-extrabold leading-none whitespace-nowrap shrink-0"
-              >
-                {activeCandidateTitle}
-              </span>
-            </div>
-
-            <div
-              style={{ minHeight: `${Math.round(84 * effectiveScale)}px` }}
-              className="relative py-1.5 border-b border-dashed border-slate-400 overflow-hidden"
-            >
-              {watermarkUrl && (
-                <img
-                  src={watermarkUrl}
-                  alt="Watermark Preview"
-                  style={{ opacity: watermarkOpacity }}
-                  className="pointer-events-none absolute inset-0 m-auto max-h-[82%] max-w-[70%] object-contain z-0"
-                />
-              )}
-
+            {/* হেডার: বামে বৃত্তাকার লোগো, ডানে পিল ব্যাজ ও সাবটাইটেল */}
+            <div className="flex items-center gap-2.5 pb-2">
               <div
-                style={{ fontSize: `${Math.max(10, Math.round(11.5 * effectiveScale))}px` }}
-                className="relative z-10 space-y-1 leading-snug"
+                style={{
+                  width: `${Math.round(42 * effectiveScale)}px`,
+                  height: `${Math.round(42 * effectiveScale)}px`,
+                }}
+                className="rounded-full border-2 border-[#4b2c2a] bg-white flex items-center justify-center shrink-0 overflow-hidden"
               >
-                {slipLines.map((item) => (
-                  <p key={item.label}>
-                    <span className="font-bold">{item.label}:</span> {item.value}
-                  </p>
-                ))}
+                {watermarkUrl ? (
+                  <img
+                    src={watermarkUrl}
+                    alt="মার্কা"
+                    className="h-full w-full object-contain p-0.5"
+                  />
+                ) : (
+                  <span
+                    style={{ fontSize: `${Math.max(8.5, Math.round(9.5 * effectiveScale))}px` }}
+                    className="font-black text-[#4b2c2a] text-center leading-tight px-0.5"
+                  >
+                    {activeCandidateTitle.split(" ")[0]}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex-1 min-w-0 text-center">
+                <div
+                  style={{ fontSize: `${Math.max(12, Math.round(15 * effectiveScale))}px` }}
+                  className="rounded-full bg-[#5c3432] text-white font-black py-1 px-3 leading-tight"
+                >
+                  ভোটার তথ্য স্লিপ
+                </div>
+                <p
+                  style={{ fontSize: `${Math.max(8.5, Math.round(10 * effectiveScale))}px` }}
+                  className="mt-1 font-bold text-[#4b2c2a] leading-tight truncate"
+                >
+                  {activeCandidateTitle} • তথ্য যাচাই করুন
+                </p>
               </div>
             </div>
 
+            {/* তথ্য তালিকা */}
+            <div
+              style={{ fontSize: `${Math.max(10, Math.round(11.5 * effectiveScale))}px` }}
+              className="mt-1 space-y-1.5 leading-snug"
+            >
+              {slipRows.map((row) => (
+                <div key={row.label} className="grid grid-cols-12 gap-1 items-start">
+                  <span className="col-span-5 font-bold text-[#4b2c2a] flex items-center gap-1">
+                    <span>{row.icon}</span>
+                    <span className="truncate">{row.label}</span>
+                  </span>
+                  <span className="col-span-1 font-extrabold text-center">:</span>
+                  <span className="col-span-6 font-extrabold text-slate-900 break-words">
+                    {row.value}
+                  </span>
+                </div>
+              ))}
+            </div>
+
             {activeBanner && (
-              <p
-                style={{ fontSize: `${Math.max(10, Math.round(11.5 * effectiveScale))}px` }}
-                className="py-1.5 px-1 border-b border-dashed border-slate-400 text-center font-extrabold leading-snug text-black"
+              <div
+                style={{ fontSize: `${Math.max(9.5, Math.round(11 * effectiveScale))}px` }}
+                className="mt-3 pt-1.5 border-t border-dashed border-[#5c3432] text-center font-extrabold text-[#3b201f] leading-snug"
               >
                 {activeBanner}
-              </p>
+              </div>
             )}
 
             <p
-              style={{ fontSize: `${Math.max(8.5, Math.round(9.5 * effectiveScale))}px` }}
-              className="mt-1.5 text-center text-slate-600"
+              style={{ fontSize: `${Math.max(8, Math.round(9.5 * effectiveScale))}px` }}
+              className="mt-1.5 text-center text-slate-500"
             >
               Developed by Rakib Hasan
             </p>
@@ -1051,4 +1084,4 @@ export default function MiniPrintModal({
       </div>
     </div>
   );
-}
+      }

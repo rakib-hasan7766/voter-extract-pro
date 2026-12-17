@@ -23,6 +23,10 @@ interface MiniPrintModalProps {
 type PrintPresetSize =
   | "2x1-58mm"
   | "2x1-80mm"
+  | "2x2"
+  | "2x3"
+  | "3x2"
+  | "3x3"
   | "58mm"
   | "80mm"
   | "a5"
@@ -60,6 +64,38 @@ const PRINT_SIZE_OPTIONS: PrintSizeConfig[] = [
     contentWidthMm: 74,
     previewWidthPx: 320,
     scaleFactor: 1.15,
+  },
+  {
+    id: "2x2",
+    label: "2×2 সাইজ",
+    paperCssSize: "62mm auto",
+    contentWidthMm: 58,
+    previewWidthPx: 268,
+    scaleFactor: 1.02,
+  },
+  {
+    id: "2x3",
+    label: "2×3 সাইজ",
+    paperCssSize: "65mm auto",
+    contentWidthMm: 61,
+    previewWidthPx: 280,
+    scaleFactor: 1.06,
+  },
+  {
+    id: "3x2",
+    label: "3×2 সাইজ",
+    paperCssSize: "78mm auto",
+    contentWidthMm: 74,
+    previewWidthPx: 324,
+    scaleFactor: 1.16,
+  },
+  {
+    id: "3x3",
+    label: "3×3 সাইজ",
+    paperCssSize: "82mm auto",
+    contentWidthMm: 78,
+    previewWidthPx: 340,
+    scaleFactor: 1.22,
   },
   {
     id: "58mm",
@@ -293,7 +329,7 @@ export default function MiniPrintModal({
     if (fields.serial && voter.serial) {
       rows.push({
         icon: "▪",
-        label: "সিরিয়াল নং",
+        label: "ভোটার সিরিয়াল নং",
         value: voter.serial,
       });
     }
@@ -447,7 +483,12 @@ export default function MiniPrintModal({
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.font = `bold ${titleFontSize}px sans-serif`;
-    ctx.fillText("ভোটার তথ্য স্লিপ", canvasWidth / 2, y + pillH / 2 + 1, contentWidth - 16);
+    ctx.fillText(
+      "ভোটার তথ্য স্লিপ",
+      canvasWidth / 2,
+      y + pillH / 2 + 1,
+      contentWidth - 16
+    );
     ctx.restore();
 
     ctx.fillStyle = "#111111";

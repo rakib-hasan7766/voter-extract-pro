@@ -133,6 +133,7 @@ const PRINT_SIZE_OPTIONS: PrintSizeConfig[] = [
 
 const WATERMARK_STORAGE_KEY = "voter_mini_print_marka_logo_v1";
 const WATERMARK_OPACITY_STORAGE_KEY = "voter_mini_print_marka_opacity_v1";
+const WATERMARK_SCALE_STORAGE_KEY = "voter_mini_print_marka_scale_v1";
 const CUSTOM_BANNER_STORAGE_KEY = "voter_mini_print_custom_banner_v1";
 const CUSTOM_BANNER_ENABLED_KEY = "voter_mini_print_custom_banner_enabled_v1";
 const PRINT_SIZE_STORAGE_KEY = "voter_mini_print_preset_size_v1";
@@ -147,6 +148,7 @@ export default function MiniPrintModal({
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
   const [watermarkUrl, setWatermarkUrl] = useState<string | null>(null);
   const [watermarkOpacity, setWatermarkOpacity] = useState<number>(0.15);
+  const [watermarkScale, setWatermarkScale] = useState<number>(1);
 
   const [customBannerText, setCustomBannerText] = useState<string>(
     "ভোট দিন, আপনার অধিকার নিশ্চিত করুন"
@@ -183,6 +185,14 @@ export default function MiniPrintModal({
       const parsed = Number(savedOpacity);
       if (!Number.isNaN(parsed) && parsed >= 0.05 && parsed <= 0.35) {
         setWatermarkOpacity(parsed);
+      }
+    }
+
+    const savedLogoScale = window.localStorage.getItem(WATERMARK_SCALE_STORAGE_KEY);
+    if (savedLogoScale !== null) {
+      const parsedLogoScale = Number(savedLogoScale);
+      if (!Number.isNaN(parsedLogoScale) && parsedLogoScale >= 0.4 && parsedLogoScale <= 1.5) {
+        setWatermarkScale(parsedLogoScale);
       }
     }
 
@@ -239,6 +249,15 @@ export default function MiniPrintModal({
     if (typeof window !== "undefined") {
       try {
         window.localStorage.setItem(WATERMARK_OPACITY_STORAGE_KEY, String(value));
+      } catch {}
+    }
+  };
+
+  const handleWatermarkScaleChange = (value: number) => {
+    setWatermarkScale(value);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(WATERMARK_SCALE_STORAGE_KEY, String(value));
       } catch {}
     }
   };
@@ -329,7 +348,7 @@ export default function MiniPrintModal({
     if (fields.serial && voter.serial) {
       rows.push({
         icon: "▪",
-        label: "সিরিয়াল নং",
+        label: "ভোটার সিরিয়াল নং",
         value: voter.serial,
       });
     }
@@ -508,8 +527,8 @@ export default function MiniPrintModal({
     if (watermarkUrl) {
       const logoImg = await loadImageElement(watermarkUrl);
       if (logoImg) {
-        const maxLogoW = contentWidth * 0.56;
-        const maxLogoH = bodyBoxHeight * 0.78;
+        const maxLogoW = contentWidth * 0.56 * watermarkScale;
+        const maxLogoH = bodyBoxHeight * 0.78 * watermarkScale;
         const ratio = Math.min(maxLogoW / logoImg.width, maxLogoH / logoImg.height);
         const drawW = logoImg.width * ratio;
         const drawH = logoImg.height * ratio;
@@ -591,6 +610,8 @@ export default function MiniPrintModal({
   const handleCustomPrint = () => {
     const printWidthMm = activeSizeConfig.contentWidthMm;
     const s = effectiveScale;
+    const maxLogoWPercent = Math.min(95, Math.round(62 * watermarkScale));
+    const maxLogoHPercent = Math.min(95, Math.round(78 * watermarkScale));
 
     const watermarkBlock = watermarkUrl
       ? `
@@ -602,8 +623,8 @@ export default function MiniPrintModal({
             top: 50%;
             left: 50%;
             transform: translate(-50%, -50%);
-            max-width: 62%;
-            max-height: 78%;
+            max-width: ${maxLogoWPercent}%;
+            max-height: ${maxLogoHPercent}%;
             opacity: ${watermarkOpacity};
             pointer-events: none;
             z-index: 0;
@@ -799,6 +820,8 @@ export default function MiniPrintModal({
   ];
 
   const previewWidthPx = Math.round(activeSizeConfig.previewWidthPx * slipScale);
+  const previewLogoMaxH = Math.min(95, Math.round(82 * watermarkScale));
+  const previewLogoMaxW = Math.min(95, Math.round(70 * watermarkScale));
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-3 sm:p-4">
@@ -897,7 +920,7 @@ export default function MiniPrintModal({
           />
         </div>
 
-        {/* মাঝের ওয়াটারমার্ক লোগো সেকশন (হালকা/গাঢ় অটো সেভ) */}
+        {/* মাঝের ওয়াটারমার্ক লোগো সেকশন (সাইজ ও হালকা/গাঢ় অটো সেভ) */}
         <div className="mb-4 rounded-2xl border border-emerald-200/80 bg-emerald-50/60 p-3">
           <div className="flex items-center justify-between gap-2 mb-2">
             <span className="text-xs font-extrabold text-emerald-950">
@@ -936,29 +959,49 @@ export default function MiniPrintModal({
           </div>
 
           {watermarkUrl ? (
-            <div className="flex items-center justify-between gap-3 pt-1">
-              <div className="flex items-center gap-2 min-w-0">
-                <img
-                  src={watermarkUrl}
-                  alt="ওয়াটারমার্ক প্রিভিউ"
-                  className="h-8 w-8 rounded-lg object-contain bg-white border border-emerald-200 p-0.5 shrink-0 grayscale"
-                />
-                <span className="text-[11px] font-semibold text-emerald-900 truncate">
-                  ওয়াটারমার্ক সেভ আছে
-                </span>
+            <div className="space-y-2 pt-1">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <img
+                    src={watermarkUrl}
+                    alt="ওয়াটারমার্ক প্রিভিউ"
+                    className="h-8 w-8 rounded-lg object-contain bg-white border border-emerald-200 p-0.5 shrink-0 grayscale"
+                  />
+                  <span className="text-[11px] font-semibold text-emerald-900 truncate">
+                    ওয়াটারমার্ক সেভ আছে
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[10px] font-bold text-slate-600">হালকা/গাঢ়:</span>
+                  <input
+                    type="range"
+                    min={0.05}
+                    max={0.35}
+                    step={0.01}
+                    value={watermarkOpacity}
+                    onChange={(e) => handleOpacityChange(Number(e.target.value))}
+                    className="w-20 accent-emerald-700 cursor-pointer"
+                  />
+                </div>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                <span className="text-[10px] font-bold text-slate-600">হালকা/গাঢ়:</span>
+              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-emerald-200/60">
+                <span className="text-[10px] font-bold text-slate-700 shrink-0">
+                  লোগো ছোট/বড়:
+                </span>
                 <input
                   type="range"
-                  min={0.05}
-                  max={0.35}
-                  step={0.01}
-                  value={watermarkOpacity}
-                  onChange={(e) => handleOpacityChange(Number(e.target.value))}
-                  className="w-20 accent-emerald-700 cursor-pointer"
+                  min={0.4}
+                  max={1.5}
+                  step={0.05}
+                  value={watermarkScale}
+                  onChange={(e) => handleWatermarkScaleChange(Number(e.target.value))}
+                  className="w-24 accent-emerald-700 cursor-pointer"
                 />
+                <span className="text-[10px] font-mono font-extrabold text-emerald-900 w-10 text-right shrink-0">
+                  {Math.round(watermarkScale * 100)}%
+                </span>
               </div>
             </div>
           ) : (
@@ -1026,8 +1069,12 @@ export default function MiniPrintModal({
                 <img
                   src={watermarkUrl}
                   alt="Watermark Preview"
-                  style={{ opacity: watermarkOpacity }}
-                  className="pointer-events-none absolute inset-0 m-auto max-h-[82%] max-w-[70%] object-contain z-0"
+                  style={{
+                    opacity: watermarkOpacity,
+                    maxHeight: `${previewLogoMaxH}%`,
+                    maxWidth: `${previewLogoMaxW}%`,
+                  }}
+                  className="pointer-events-none absolute inset-0 m-auto object-contain z-0 transition-all"
                 />
               )}
 

@@ -1,47 +1,76 @@
-export type UserRole = "admin" | "member" | "staff" | "viewer";
+export type AppRole = "admin" | "staff" | "member" | "viewer";
 
 export interface UserProfile {
   id: string;
   email: string;
-  full_name: string;
-  role: UserRole;
+  full_name?: string;
+  role: AppRole;
   assigned_area_ids: string[];
   is_active: boolean;
 }
 
-export function normalizeRole(role?: string | null): UserRole {
-  if (role === "admin" || role === "member" || role === "staff" || role === "viewer") {
-    return role;
-  }
+export interface RolePermissions {
+  maxResultsPerArea: number | null; // null মানে আনলিমিটেড
+  canLoadMore: boolean;
+  canInteractCards: boolean; // স্টার, সিরিয়াল মার্ক, নোট, কপি, প্রিন্ট
+  canUploadAndCreateArea: boolean;
+  canRenameArea: boolean;
+  canDelete: boolean; // ডিলিট (তবুও পিন চাইবে)
+  canAccessAdmin: boolean;
+}
+
+export function normalizeRole(role?: string | null): AppRole {
+  const r = String(role || "").toLowerCase().trim();
+  if (r === "admin") return "admin";
+  if (r === "staff") return "staff";
+  if (r === "member") return "member";
   return "viewer";
 }
 
-export function canAccessFullVoterData(role: UserRole): boolean {
-  return role === "admin" || role === "member" || role === "staff";
-}
+export function getRolePermissions(role?: string | null): RolePermissions {
+  const r = normalizeRole(role);
 
-export function canManageAreasAndUsers(role: UserRole): boolean {
-  return role === "admin";
-}
-
-export function canUploadOrDeleteFiles(role: UserRole): boolean {
-  return role === "admin" || role === "member";
-}
-
-export function canMarkOrNote(role: UserRole, areaId?: string, profile?: UserProfile | null): boolean {
-  if (!profile || !profile.is_active) return false;
-  if (role === "admin") return true;
-  if (role === "viewer") return false;
-  if (!areaId) return role === "member" || role === "staff";
-  return profile.assigned_area_ids.includes(areaId);
-}
-
-export function filterAreasByRole<T extends { id: string }>(
-  areas: T[],
-  profile: UserProfile | null
-): T[] {
-  if (!profile || !profile.is_active) return [];
-  if (profile.role === "admin") return areas;
-  if (profile.role === "viewer") return areas; // Viewer সামারি/১/৫ প্রিভিউ পাবে
-  return areas.filter((a) => profile.assigned_area_ids.includes(a.id));
+  switch (r) {
+    case "admin":
+      return {
+        maxResultsPerArea: null,
+        canLoadMore: true,
+        canInteractCards: true,
+        canUploadAndCreateArea: true,
+        canRenameArea: true,
+        canDelete: true,
+        canAccessAdmin: true,
+      };
+    case "staff":
+      return {
+        maxResultsPerArea: null,
+        canLoadMore: true,
+        canInteractCards: true,
+        canUploadAndCreateArea: true,
+        canRenameArea: true,
+        canDelete: false,
+        canAccessAdmin: false,
+      };
+    case "member":
+      return {
+        maxResultsPerArea: null,
+        canLoadMore: true,
+        canInteractCards: true,
+        canUploadAndCreateArea: false,
+        canRenameArea: false,
+        canDelete: false,
+        canAccessAdmin: false,
+      };
+    case "viewer":
+    default:
+      return {
+        maxResultsPerArea: 5,
+        canLoadMore: false,
+        canInteractCards: false,
+        canUploadAndCreateArea: false,
+        canRenameArea: false,
+        canDelete: false,
+        canAccessAdmin: false,
+      };
+  }
 }

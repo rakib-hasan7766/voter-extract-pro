@@ -39,6 +39,7 @@ export type VoterWithSource = VoterRecord & {
 const ADMIN_DELETE_PIN = (process.env.NEXT_PUBLIC_ADMIN_PIN || "2026").trim();
 const AUTO_REFRESH_INTERVAL_MS = 35 * 1000;
 const CLOUD_PUSH_DEBOUNCE_MS = 400;
+const VIEWER_PREVIEW_LIMIT = 5;
 
 const SCROLL_NOTICE_TEXT =
   "নোটিশ: সিরিয়াল দেওয়ার পর অবশ্যই ✓ সিরিয়াল দেওয়া হয়েছে মার্ক করুন • পরিবারের অন্য সদস্যদের দেখতে কার্ডের ফ্যামিলি ট্রি চাপুন • নতুন লিস্ট অটো আপডেট হয়।";
@@ -86,6 +87,8 @@ export default function HomePage() {
   const [deletePinInput, setDeletePinInput] = useState<string>("");
   const [deletePinError, setDeletePinError] = useState<string | null>(null);
   const pendingDeleteActionRef = useRef<(() => void) | null>(null);
+
+  const isViewer = profile?.role === "viewer";
 
   const activeArea = useMemo(() => {
     return areas.find((a) => a.id === activeAreaId) || areas[0];
@@ -751,6 +754,8 @@ export default function HomePage() {
                 activeFileLabel={activeFileLabel}
                 areas={areas}
                 activeAreaId={activeArea.id}
+                isViewer={isViewer}
+                viewerPreviewLimit={VIEWER_PREVIEW_LIMIT}
                 onSelectArea={(id) => {
                   setActiveAreaId(id);
                   setError(null);

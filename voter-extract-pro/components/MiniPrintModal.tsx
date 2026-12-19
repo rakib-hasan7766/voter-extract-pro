@@ -74,6 +74,15 @@ const CUSTOM_BANNER_ENABLED_KEY = "voter_mini_print_custom_banner_enabled_v1";
 const PRINT_SIZE_STORAGE_KEY = "voter_mini_print_preset_size_v1";
 const SLIP_SCALE_STORAGE_KEY = "voter_mini_print_slip_scale_v1";
 
+function getNameAdjustFactor(name?: string): number {
+  const len = (name || "").trim().length;
+  if (len >= 34) return 0.72;
+  if (len >= 27) return 0.79;
+  if (len >= 21) return 0.87;
+  if (len >= 16) return 0.94;
+  return 1;
+}
+
 export default function MiniPrintModal({
   voter,
   voters,
@@ -268,8 +277,8 @@ export default function MiniPrintModal({
   );
 
   const buildRowsForVoter = (targetVoter: VoterWithSource) => {
-    const rows: { icon: string; label: string; value: string }[] = [
-      { icon: "▪", label: "ভোটারের নাম", value: targetVoter.name || "-" },
+    const rows: { icon: string; label: string; value: string; isName?: boolean }[] = [
+      { icon: "▪", label: "ভোটারের নাম", value: targetVoter.name || "-", isName: true },
     ];
     if (fields.serial && targetVoter.serial) {
       rows.push({ icon: "▪", label: "সিরিয়াল নং", value: targetVoter.serial });
@@ -297,11 +306,16 @@ export default function MiniPrintModal({
     [currentVoter, fields, notesByUid]
   );
 
+  const currentNameFactor = useMemo(
+    () => getNameAdjustFactor(currentVoter.name),
+    [currentVoter.name]
+  );
+
   const handleCustomPrint = () => {
     const printWidthMm = activeSizeConfig.contentWidthMm;
     const s = effectiveScale;
     const maxLogoWPercent = Math.min(95, Math.round(62 * watermarkScale));
-    const maxLogoHPercent = Math.min(95, Math.round(78 * watermarkScale));
+    const maxLogoHPercent = Math.min(95, Math.round(74 * watermarkScale));
 
     const watermarkBlock = watermarkUrl
       ? `<img src="${watermarkUrl}" alt="Watermark" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);max-width:${maxLogoWPercent}%;max-height:${maxLogoHPercent}%;opacity:${watermarkOpacity};pointer-events:none;z-index:0;" />`
@@ -310,6 +324,9 @@ export default function MiniPrintModal({
     const slipsMarkup = slipList
       .map((itemVoter, idx) => {
         const rows = buildRowsForVoter(itemVoter);
+        const nameFactor = getNameAdjustFactor(itemVoter.name);
+        const nameFontPx = (9.8 * s * nameFactor).toFixed(1);
+
         return `
           <div class="slip-page ${idx > 0 ? "page-break" : ""}">
             <div class="title-pill">ভোটার তথ্য স্লিপ</div>
@@ -324,7 +341,9 @@ export default function MiniPrintModal({
                         <tr>
                           <td class="lbl-cell">${r.icon} ${r.label}</td>
                           <td class="col-cell">:</td>
-                          <td class="val-cell">${r.value}</td>
+                          <td class="val-cell ${r.isName ? "name-cell" : ""}" style="${
+                        r.isName ? `font-size:${nameFontPx}px;` : ""
+                      }">${r.value}</td>
                         </tr>
                       `
                     )
@@ -346,21 +365,22 @@ export default function MiniPrintModal({
         <meta charset="utf-8" />
         <title>Voter Slip</title>
         <style>
-          @page { size: ${activeSizeConfig.paperCssSize}; margin: 1.5mm; }
+          @page { size: ${activeSizeConfig.paperCssSize}; margin: 0.8mm; }
           * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-          body { font-family: "Noto Sans Bengali", "Hind Siliguri", Arial, sans-serif; width: ${printWidthMm}mm; margin: 0 auto; padding: 1.5mm; color: #000; background: #fff; filter: grayscale(100%); }
-          .slip-page { padding-bottom: 3mm; }
+          body { font-family: "Noto Sans Bengali", "Hind Siliguri", Arial, sans-serif; width: ${printWidthMm}mm; margin: 0 auto; padding: 0.8mm; color: #000; background: #fff; filter: grayscale(100%); }
+          .slip-page { padding-bottom: 1.5mm; }
           .page-break { page-break-before: always; break-before: page; }
-          .title-pill { background: #000; color: #fff; font-size: ${(12 * s).toFixed(1)}px; font-weight: 900; padding: ${(3 * s).toFixed(1)}px ${(10 * s).toFixed(1)}px; border-radius: 9999px; text-align: center; line-height: 1.25; }
-          .sub-title { margin-top: ${(3 * s).toFixed(1)}px; font-size: ${(8.8 * s).toFixed(1)}px; font-weight: 700; text-align: center; line-height: 1.25; }
-          .middle-watermark-zone { position: relative; margin-top: ${(5 * s).toFixed(1)}px; padding: ${(3 * s).toFixed(1)}px 0; overflow: hidden; }
+          .title-pill { background: #000; color: #fff; font-size: ${(10.8 * s).toFixed(1)}px; font-weight: 900; padding: ${(1.8 * s).toFixed(1)}px ${(8 * s).toFixed(1)}px; border-radius: 9999px; text-align: center; line-height: 1.15; }
+          .sub-title { margin-top: ${(1.5 * s).toFixed(1)}px; font-size: ${(8 * s).toFixed(1)}px; font-weight: 700; text-align: center; line-height: 1.15; }
+          .middle-watermark-zone { position: relative; margin-top: ${(2.5 * s).toFixed(1)}px; padding: ${(1.5 * s).toFixed(1)}px 0; overflow: hidden; }
           .info-table { position: relative; z-index: 1; width: 100%; border-collapse: collapse; }
-          .info-table td { vertical-align: top; padding: ${(2.5 * s).toFixed(1)}px 1px; font-size: ${(10.2 * s).toFixed(1)}px; line-height: 1.35; }
-          .lbl-cell { width: 44%; font-weight: 700; }
-          .col-cell { width: 5%; font-weight: 900; text-align: center; }
-          .val-cell { width: 51%; font-weight: 900; word-break: break-word; }
-          .banner-row { margin-top: ${(6 * s).toFixed(1)}px; padding-top: ${(4 * s).toFixed(1)}px; border-top: 1px dashed #000; text-align: center; font-size: ${(9.5 * s).toFixed(1)}px; font-weight: 800; line-height: 1.3; }
-          .slip-footer { margin-top: ${(4 * s).toFixed(1)}px; text-align: center; font-size: ${(8 * s).toFixed(1)}px; color: #222; }
+          .info-table td { vertical-align: top; padding: ${(1.2 * s).toFixed(1)}px 1px; font-size: ${(9.3 * s).toFixed(1)}px; line-height: 1.22; }
+          .lbl-cell { width: 42%; font-weight: 700; white-space: nowrap; }
+          .col-cell { width: 4%; font-weight: 900; text-align: center; }
+          .val-cell { width: 54%; font-weight: 900; overflow-wrap: anywhere; }
+          .name-cell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.2px; }
+          .banner-row { margin-top: ${(3 * s).toFixed(1)}px; padding-top: ${(2 * s).toFixed(1)}px; border-top: 1px dashed #000; text-align: center; font-size: ${(8.6 * s).toFixed(1)}px; font-weight: 800; line-height: 1.18; }
+          .slip-footer { margin-top: ${(2 * s).toFixed(1)}px; text-align: center; font-size: ${(7.3 * s).toFixed(1)}px; color: #222; line-height: 1.1; }
         </style>
       </head>
       <body>${slipsMarkup}<script>window.onload = function () { window.print(); };</script></body>
@@ -410,8 +430,8 @@ export default function MiniPrintModal({
   ];
 
   const previewWidthPx = Math.round(activeSizeConfig.previewWidthPx * slipScale);
-  const previewLogoMaxH = Math.min(95, Math.round(82 * watermarkScale));
-  const previewLogoMaxW = Math.min(95, Math.round(70 * watermarkScale));
+  const previewLogoMaxH = Math.min(95, Math.round(78 * watermarkScale));
+  const previewLogoMaxW = Math.min(95, Math.round(68 * watermarkScale));
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-3 sm:p-4">
@@ -612,29 +632,29 @@ export default function MiniPrintModal({
           })}
         </div>
 
-        <div className="mb-4 rounded-2xl border border-emerald-200/80 bg-slate-100/80 p-3.5 flex justify-center overflow-x-auto">
+        <div className="mb-4 rounded-2xl border border-emerald-200/80 bg-slate-100/80 p-3 flex justify-center overflow-x-auto">
           <div
             style={{ width: `${previewWidthPx}px` }}
-            className="shrink-0 bg-white text-black border border-black/30 rounded-xl p-3.5 shadow-sm grayscale"
+            className="shrink-0 bg-white text-black border border-black/30 rounded-xl px-2.5 py-2 shadow-sm grayscale"
           >
             <div
-              style={{ fontSize: `${Math.max(12, Math.round(15 * effectiveScale))}px` }}
-              className="rounded-full bg-black text-white font-black py-1 px-3 text-center"
+              style={{ fontSize: `${Math.max(11, Math.round(13.5 * effectiveScale))}px` }}
+              className="rounded-full bg-black text-white font-black py-0.5 px-2.5 text-center leading-tight"
             >
               ভোটার তথ্য স্লিপ
             </div>
             <p
-              style={{ fontSize: `${Math.max(8.5, Math.round(10 * effectiveScale))}px` }}
-              className="mt-1 font-bold text-black text-center"
+              style={{ fontSize: `${Math.max(8, Math.round(9 * effectiveScale))}px` }}
+              className="mt-0.5 font-bold text-black text-center leading-tight"
             >
               নির্বাচন কমিশনের তথ্য অনুযায়ী যাচাই করুন
             </p>
             <div
               style={{
-                minHeight: `${Math.round(92 * effectiveScale)}px`,
-                fontSize: `${Math.max(10, Math.round(11.5 * effectiveScale))}px`,
+                minHeight: `${Math.round(64 * effectiveScale)}px`,
+                fontSize: `${Math.max(9.5, Math.round(10.5 * effectiveScale))}px`,
               }}
-              className="relative mt-2 py-1.5 overflow-hidden space-y-1.5"
+              className="relative mt-1 py-0.5 overflow-hidden space-y-0.5 leading-tight"
             >
               {watermarkUrl && (
                 <img
@@ -648,15 +668,29 @@ export default function MiniPrintModal({
                   className="pointer-events-none absolute inset-0 m-auto object-contain z-0"
                 />
               )}
-              <div className="relative z-10 space-y-1.5">
+              <div className="relative z-10 space-y-0.5">
                 {slipRows.map((row) => (
-                  <div key={row.label} className="grid grid-cols-12 gap-1 items-start">
-                    <span className="col-span-5 font-bold text-black flex items-center gap-1">
+                  <div key={row.label} className="grid grid-cols-12 gap-1 items-center">
+                    <span className="col-span-5 font-bold text-black flex items-center gap-1 whitespace-nowrap">
                       <span>{row.icon}</span>
                       <span className="truncate">{row.label}</span>
                     </span>
                     <span className="col-span-1 font-extrabold text-center text-black">:</span>
-                    <span className="col-span-6 font-extrabold text-black break-words">
+                    <span
+                      style={
+                        row.isName
+                          ? {
+                              fontSize: `${Math.max(
+                                9,
+                                Math.round(11 * effectiveScale * currentNameFactor)
+                              )}px`,
+                            }
+                          : undefined
+                      }
+                      className={`col-span-6 font-extrabold text-black ${
+                        row.isName ? "truncate" : "break-words"
+                      }`}
+                    >
                       {row.value}
                     </span>
                   </div>
@@ -665,15 +699,15 @@ export default function MiniPrintModal({
             </div>
             {activeBanner && (
               <div
-                style={{ fontSize: `${Math.max(9.5, Math.round(11 * effectiveScale))}px` }}
-                className="mt-2 pt-1.5 border-t border-dashed border-black text-center font-extrabold text-black"
+                style={{ fontSize: `${Math.max(9, Math.round(10 * effectiveScale))}px` }}
+                className="mt-1 pt-1 border-t border-dashed border-black text-center font-extrabold text-black leading-tight"
               >
                 {activeBanner}
               </div>
             )}
             <p
-              style={{ fontSize: `${Math.max(8, Math.round(9.5 * effectiveScale))}px` }}
-              className="mt-1.5 text-center text-neutral-700"
+              style={{ fontSize: `${Math.max(7.5, Math.round(8.5 * effectiveScale))}px` }}
+              className="mt-0.5 text-center text-neutral-700 leading-tight"
             >
               Developed by Rakib Hasan
             </p>

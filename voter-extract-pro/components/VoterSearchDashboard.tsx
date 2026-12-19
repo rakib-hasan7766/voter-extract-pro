@@ -1142,11 +1142,15 @@ export default function VoterSearchDashboard({
             </button>
             <button
               type="button"
-              onClick={() => {
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                window.getSelection()?.removeAllRanges();
                 setPrintVoter(null);
                 setPrintBatchVoters(selectedVotersWithUid.map((item) => item.voter));
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-xs font-bold transition cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-xs font-bold transition cursor-pointer select-none"
             >
               <Printer className="h-3.5 w-3.5" />
               <span>প্রিন্ট</span>
@@ -1307,7 +1311,7 @@ export default function VoterSearchDashboard({
                         >
                           <Star
                             className={`h-3.5 w-3.5 ${
-                              voterpsStarred ? "fill-white text-white" : ""
+                              voter.isStarred ? "fill-white text-white" : ""
                             }`}
                           />
                         </button>
@@ -1494,7 +1498,7 @@ export default function VoterSearchDashboard({
                       savedNote && (
                         <button
                           type="button"
-                          onCpak={() => {
+                          onClick={() => {
                             setEditingNoteUid(uid);
                             setNoteDraft(savedNote);
                           }}
@@ -1695,7 +1699,7 @@ export default function VoterSearchDashboard({
                                 ? "border-amber-400 bg-amber-400 text-white"
                                 : "border-amber-200 bg-white text-amber-500 hover:border-amber-400 hover:bg-amber-50"
                             }`}
-                      par  title={
+                            title={
                               v.isStarred
                                 ? "গুরুত্বপূর্ণ তালিকা থেকে সরান"
                                 : "গুরুত্বপূর্ণ তালিকায় সেভ করুন"

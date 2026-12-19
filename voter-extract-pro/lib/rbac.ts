@@ -1,5 +1,4 @@
 export type AppRole = "admin" | "staff" | "member" | "viewer";
-export type AppRole = "admin" | "staff" | "member" | "viewer";
 export type UserRole = AppRole;
 export interface UserProfile {
   id: string;

@@ -9,6 +9,7 @@ import {
   ShieldAlert,
   Users,
   MapPin,
+  FileSpreadsheet,
 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import type { AuditAction } from "@/lib/auditLogger";
@@ -136,7 +137,8 @@ export default function AuditAnalyticsPanel({
       if (actionFilter !== "all" && row.action !== actionFilter) return false;
       if (roleFilter !== "all" && row.actor_role !== roleFilter) return false;
       if (!q) return true;
-      const areaLabel = (row.area_id && areaNamesById[row.area_id]) || row.area_id || "";
+      const areaLabel =
+        (row.area_id && areaNamesById[row.area_id]) || row.area_id || "";
       const metaStr = row.meta ? JSON.stringify(row.meta).toLowerCase() : "";
       return (
         (row.actor_email || "").toLowerCase().includes(q) ||
@@ -148,11 +150,17 @@ export default function AuditAnalyticsPanel({
     });
   }, [logs, query, actionFilter, roleFilter, areaNamesById]);
 
-  // Per-User Productivity হিসাব
   const userStats = useMemo(() => {
     const map = new Map<
       string,
-      { email: string; role: string; total: number; marks: number; prints: number; lastAt: string }
+      {
+        email: string;
+        role: string;
+        total: number;
+        marks: number;
+        prints: number;
+        lastAt: string;
+      }
     >();
 
     for (const row of logs) {
@@ -167,7 +175,9 @@ export default function AuditAnalyticsPanel({
       };
       existing.total += 1;
       if (row.action === "mark_serial") existing.marks += 1;
-      if (row.action === "print_mini" || row.action === "print_batch") existing.prints += 1;
+      if (row.action === "print_mini" || row.action === "print_batch") {
+        existing.prints += 1;
+      }
       if (row.created_at > existing.lastAt) existing.lastAt = row.created_at;
       map.set(key, existing);
     }
@@ -177,13 +187,16 @@ export default function AuditAnalyticsPanel({
       .slice(0, 8);
   }, [logs]);
 
-  // Area Activity Breakdown
   const areaStats = useMemo(() => {
     const map = new Map<string, { areaId: string; label: string; count: number }>();
     for (const row of logs) {
       if (!row.area_id) continue;
       const label = areaNamesById[row.area_id] || row.area_id;
-      const cur = map.get(row.area_id) || { areaId: row.area_id, label, count: 0 };
+      const cur = map.get(row.area_id) || {
+        areaId: row.area_id,
+        label,
+        count: 0,
+      };
       cur.count += 1;
       map.set(row.area_id, cur);
     }
@@ -237,7 +250,7 @@ export default function AuditAnalyticsPanel({
 
   if (!isAdmin) {
     return (
-      <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-amber-950 flex items-center gap-3 text-sm font-semibold">
+      <div className="rounded-3xl border border-amber-300 bg-amber-50 p-5 text-amber-950 flex items-center gap-3 text-sm font-semibold shadow-xs">
         <ShieldAlert className="h-5 w-5 text-amber-700 shrink-0" />
         <span>লাইভ অ্যাক্টিভিটি লগ ও অ্যানালিটিক্স শুধুমাত্র অ্যাডমিন দেখতে পারেন।</span>
       </div>
@@ -248,17 +261,17 @@ export default function AuditAnalyticsPanel({
 
   return (
     <div className="space-y-5">
-      {/* হেডার ও কন্ট্রোল */}
-      <div className="rounded-3xl bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 p-5 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <div className="inline-flex items-center gap-2 text-xs font-extrabold text-amber-300">
+      {/* প্রিমিয়াম হেডার */}
+      <div className="rounded-3xl bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 p-5 sm:p-6 text-white shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="inline-flex flex-wrap items-center gap-2 text-xs font-extrabold text-amber-300">
             <Activity className="h-4 w-4" />
             <span>A–Z LIVE ACTIVITY LOG & ANALYTICS</span>
             <span
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] ${
                 isLiveConnected
-                  ? "bg-emerald-500/25 text-emerald-200 border border-emerald-400/40"
-                  : "bg-white/10 text-slate-200"
+                  ? "bg-emerald-500/20 text-emerald-200 border border-emerald-400/40"
+                  : "bg-white/10 text-slate-200 border border-white/15"
               }`}
             >
               <span
@@ -266,19 +279,23 @@ export default function AuditAnalyticsPanel({
                   isLiveConnected ? "bg-emerald-400 animate-pulse" : "bg-slate-400"
                 }`}
               />
-              {isLiveConnected ? "LIVE" : "POLLING"}
+              {isLiveConnected ? "REALTIME LIVE" : "SYNC READY"}
             </span>
           </div>
-          <h3 className="text-lg sm:text-xl font-extrabold mt-1">
+          <h3 className="text-lg sm:text-2xl font-black tracking-tight">
             কে, কখন, কোন এলাকায় কী করেছে
           </h3>
+          <p className="text-xs text-emerald-100/80">
+            মোট রেকর্ড: {logs.length.toLocaleString("bn-BD")} • ফিল্টারকৃত:{" "}
+            {filteredLogs.length.toLocaleString("bn-BD")}
+          </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() => void fetchLogs()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold transition cursor-pointer"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
             <span>রিফ্রেশ</span>
@@ -286,7 +303,7 @@ export default function AuditAnalyticsPanel({
           <button
             type="button"
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-300 hover:bg-amber-200 text-emerald-950 text-xs font-extrabold transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-amber-300 hover:bg-amber-200 text-emerald-950 text-xs font-black shadow-sm transition cursor-pointer"
           >
             <Download className="h-3.5 w-3.5" />
             <span>CSV এক্সপোর্ট</span>
@@ -296,34 +313,40 @@ export default function AuditAnalyticsPanel({
 
       {/* Productivity & Area Summary Cards */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-xs">
-          <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900 mb-3">
-            <Users className="h-4 w-4 text-emerald-700" />
-            <span>ইউজার-ভিত্তিক কাজের হিসাব (Per-User Productivity)</span>
+        <div className="rounded-3xl border border-emerald-200/90 bg-white/95 p-5 shadow-xs">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2 text-sm font-extrabold text-slate-950">
+              <Users className="h-4 w-4 text-emerald-700" />
+              <span>ইউজার-ভিত্তিক কাজের হিসাব</span>
+            </div>
+            <span className="text-[11px] font-bold text-slate-500">Top 8</span>
           </div>
+
           {userStats.length === 0 ? (
-            <p className="text-xs text-slate-500">এখনো কোনো লগ রেকর্ড হয়নি।</p>
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-center text-xs text-slate-500">
+              এখনো কোনো ইউজার অ্যাক্টিভিটি লগ রেকর্ড হয়নি।
+            </div>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-3">
               {userStats.map((u) => {
                 const maxTotal = userStats[0]?.total || 1;
                 const pct = Math.max(8, Math.round((u.total / maxTotal) * 100));
                 return (
-                  <div key={u.email} className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-slate-800 truncate">
+                  <div key={u.email} className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-slate-900 truncate">
                         {u.email}{" "}
-                        <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                        <span className="ml-1 text-[10px] uppercase px-1.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-900">
                           {u.role}
                         </span>
                       </span>
                       <span className="font-mono font-bold text-emerald-800 shrink-0">
-                        {u.total} অ্যাকশন • মার্ক {u.marks} • প্রিন্ট {u.prints}
+                        {u.total} • মার্ক {u.marks} • প্রিন্ট {u.prints}
                       </span>
                     </div>
                     <div className="h-2 rounded-full bg-emerald-100 overflow-hidden">
                       <div
-                        className="h-full bg-emerald-600 rounded-full"
+                        className="h-full bg-gradient-to-r from-emerald-600 to-teal-500 rounded-full transition-all"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -334,27 +357,37 @@ export default function AuditAnalyticsPanel({
           )}
         </div>
 
-        <div className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-xs">
-          <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900 mb-3">
-            <MapPin className="h-4 w-4 text-teal-700" />
-            <span>এলাকাভিত্তিক অ্যাক্টিভিটি চাপ</span>
+        <div className="rounded-3xl border border-emerald-200/90 bg-white/95 p-5 shadow-xs">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2 text-sm font-extrabold text-slate-950">
+              <MapPin className="h-4 w-4 text-teal-700" />
+              <span>এলাকাভিত্তিক অ্যাক্টিভিটি চাপ</span>
+            </div>
+            <span className="text-[11px] font-bold text-slate-500">
+              {areaStats.length} এলাকা
+            </span>
           </div>
+
           {areaStats.length === 0 ? (
-            <p className="text-xs text-slate-500">এলাকা-সম্পর্কিত লগ পাওয়া যায়নি।</p>
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-center text-xs text-slate-500">
+              এলাকা-সম্পর্কিত কোনো লগ পাওয়া যায়নি।
+            </div>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-3">
               {areaStats.map((a) => {
                 const maxCount = areaStats[0]?.count || 1;
                 const pct = Math.max(8, Math.round((a.count / maxCount) * 100));
                 return (
-                  <div key={a.areaId} className="space-y-1">
+                  <div key={a.areaId} className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-slate-800">{a.label}</span>
-                      <span className="font-mono font-bold text-teal-800">{a.count}টি</span>
+                      <span className="font-bold text-slate-900">{a.label}</span>
+                      <span className="font-mono font-bold text-teal-800">
+                        {a.count}টি
+                      </span>
                     </div>
                     <div className="h-2 rounded-full bg-teal-100 overflow-hidden">
                       <div
-                        className="h-full bg-teal-600 rounded-full"
+                        className="h-full bg-gradient-to-r from-teal-600 to-emerald-500 rounded-full transition-all"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -367,22 +400,22 @@ export default function AuditAnalyticsPanel({
       </div>
 
       {/* ফিল্টার বার */}
-      <div className="rounded-2xl border border-emerald-200 bg-white p-3.5 flex flex-col sm:flex-row gap-2.5">
+      <div className="rounded-2xl border border-emerald-200/90 bg-white/95 p-3.5 shadow-xs flex flex-col sm:flex-row gap-2.5">
         <div className="relative flex-1">
-          <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="ইমেইল, এলাকা, ভোটার UID বা মেটা দিয়ে খুঁজুন..."
-            className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm focus:outline-none focus:border-emerald-600"
+            className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/60 text-xs sm:text-sm focus:bg-white focus:outline-none focus:border-emerald-600"
           />
         </div>
 
         <select
           value={roleFilter}
           onChange={(e) => setRoleFilter(e.target.value)}
-          className="px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm font-semibold bg-white"
+          className="px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-bold bg-white text-slate-800"
         >
           <option value="all">সব রোল</option>
           <option value="admin">Admin</option>
@@ -394,7 +427,7 @@ export default function AuditAnalyticsPanel({
         <select
           value={actionFilter}
           onChange={(e) => setActionFilter(e.target.value)}
-          className="px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm font-semibold bg-white"
+          className="px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-bold bg-white text-slate-800"
         >
           <option value="all">সব অ্যাকশন</option>
           {uniqueActions.map((act) => (
@@ -406,48 +439,60 @@ export default function AuditAnalyticsPanel({
       </div>
 
       {/* লগ টেবিল */}
-      <div className="rounded-2xl border border-emerald-200 bg-white overflow-hidden shadow-xs">
-        <div className="overflow-x-auto max-h-[480px]">
+      <div className="rounded-3xl border border-emerald-200/90 bg-white/95 overflow-hidden shadow-xs">
+        <div className="overflow-x-auto max-h-[500px]">
           <table className="w-full text-left border-collapse text-xs sm:text-sm">
             <thead className="bg-emerald-950 text-emerald-50 sticky top-0 z-10">
               <tr>
-                <th className="py-3 px-3.5 font-bold">সময়</th>
-                <th className="py-3 px-3.5 font-bold">ইউজার</th>
-                <th className="py-3 px-3.5 font-bold">রোল</th>
-                <th className="py-3 px-3.5 font-bold">অ্যাকশন</th>
-                <th className="py-3 px-3.5 font-bold">এলাকা</th>
-                <th className="py-3 px-3.5 font-bold">বিস্তারিত (Meta)</th>
+                <th className="py-3.5 px-4 font-bold">সময়</th>
+                <th className="py-3.5 px-4 font-bold">ইউজার</th>
+                <th className="py-3.5 px-4 font-bold">রোল</th>
+                <th className="py-3.5 px-4 font-bold">অ্যাকশন</th>
+                <th className="py-3.5 px-4 font-bold">এলাকা</th>
+                <th className="py-3.5 px-4 font-bold">বিস্তারিত (Meta)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredLogs.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-500">
-                    {loading ? "লগ লোড হচ্ছে..." : "কোনো অ্যাক্টিভিটি লগ পাওয়া যায়নি।"}
+                  <td colSpan={6} className="py-12 px-4 text-center">
+                    <div className="inline-flex flex-col items-center gap-2 text-slate-500">
+                      <FileSpreadsheet className="h-7 w-7 text-emerald-700/60" />
+                      <p className="text-sm font-bold text-slate-700">
+                        {loading
+                          ? "অ্যাক্টিভিটি লগ লোড হচ্ছে..."
+                          : "কোনো অ্যাক্টিভিটি লগ পাওয়া যায়নি"}
+                      </p>
+                      {!loading && (
+                        <p className="text-xs text-slate-500">
+                          Supabase-এ `audit_logs` টেবিলের RLS/Realtime চালু থাকলে নতুন অ্যাকশন সাথে সাথে এখানে আসবে।
+                        </p>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ) : (
                 filteredLogs.map((row) => (
-                  <tr key={row.id} className="hover:bg-emerald-50/40">
-                    <td className="py-2.5 px-3.5 whitespace-nowrap font-mono text-xs text-slate-600">
+                  <tr key={row.id} className="hover:bg-emerald-50/50 transition">
+                    <td className="py-3 px-4 whitespace-nowrap font-mono text-xs text-slate-600">
                       {formatTimeBn(row.created_at)}
                     </td>
-                    <td className="py-2.5 px-3.5 font-semibold text-slate-900">
+                    <td className="py-3 px-4 font-bold text-slate-900">
                       {row.actor_email || row.actor_id || "-"}
                     </td>
-                    <td className="py-2.5 px-3.5">
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-800 uppercase">
+                    <td className="py-3 px-4">
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-100 text-slate-800 uppercase">
                         {row.actor_role}
                       </span>
                     </td>
-                    <td className="py-2.5 px-3.5 font-bold text-emerald-800 whitespace-nowrap">
+                    <td className="py-3 px-4 font-extrabold text-emerald-800 whitespace-nowrap">
                       {ACTION_LABELS[row.action] || row.action}
                     </td>
-                    <td className="py-2.5 px-3.5 text-slate-700 whitespace-nowrap">
+                    <td className="py-3 px-4 text-slate-700 whitespace-nowrap font-semibold">
                       {(row.area_id && areaNamesById[row.area_id]) || row.area_id || "-"}
                     </td>
-                    <td className="py-2.5 px-3.5 text-xs text-slate-600 max-w-xs truncate">
-                      {row.target_uid ? `UID: ${row.target_uid} ` : ""}
+                    <td className="py-3 px-4 text-xs text-slate-600 max-w-xs truncate font-mono">
+                      {row.target_uid ? `UID:${row.target_uid} ` : ""}
                       {row.meta && Object.keys(row.meta).length > 0
                         ? JSON.stringify(row.meta)
                         : ""}

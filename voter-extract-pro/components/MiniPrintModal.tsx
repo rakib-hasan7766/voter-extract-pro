@@ -78,10 +78,10 @@ const SLIP_SCALE_STORAGE_KEY = "voter_mini_print_slip_scale_v1";
 
 function getNameScale(name?: string): number {
   const len = (name || "").trim().length;
-  if (len >= 34) return 0.68;
-  if (len >= 28) return 0.75;
-  if (len >= 22) return 0.82;
-  if (len >= 17) return 0.9;
+  if (len >= 32) return 0.64;
+  if (len >= 26) return 0.72;
+  if (len >= 20) return 0.8;
+  if (len >= 15) return 0.89;
   return 1;
 }
 
@@ -328,35 +328,39 @@ export default function MiniPrintModal({
       .map((itemVoter, idx) => {
         const rows = buildRowsForVoter(itemVoter);
         const nameScale = getNameScale(itemVoter.name);
-        const nameFontPx = (10.5 * s * nameScale).toFixed(1);
+        const nameFontPx = (10.4 * s * nameScale).toFixed(1);
 
         return `
           <div class="slip-page ${idx > 0 ? "page-break" : ""}" style="min-height:${minHeightMm}mm;">
-            <div class="title-wrap">
-              <div class="title-pill">ভোটার তথ্য স্লিপ</div>
+            <div class="slip-inner">
+              <div class="title-wrap">
+                <div class="title-pill">ভোটার তথ্য স্লিপ</div>
+              </div>
+              <div class="middle-watermark-zone">
+                ${watermarkBlock}
+                <table class="info-table">
+                  <tbody>
+                    ${rows
+                      .map(
+                        (r) => `
+                          <tr>
+                            <td class="lbl-cell">${r.icon} ${r.label}</td>
+                            <td class="col-cell">:</td>
+                            <td class="val-cell ${r.isName ? "name-single-line" : ""}" style="${
+                          r.isName ? `font-size:${nameFontPx}px;` : ""
+                        }">${r.value}</td>
+                          </tr>
+                        `
+                      )
+                      .join("")}
+                  </tbody>
+                </table>
+              </div>
+              <div>
+                ${activeBanner ? `<div class="banner-row">${activeBanner}</div>` : ""}
+                <div class="slip-footer">Developed by Rakib Hasan</div>
+              </div>
             </div>
-            <div class="middle-watermark-zone">
-              ${watermarkBlock}
-              <table class="info-table">
-                <tbody>
-                  ${rows
-                    .map(
-                      (r) => `
-                        <tr>
-                          <td class="lbl-cell">${r.icon} ${r.label}</td>
-                          <td class="col-cell">:</td>
-                          <td class="val-cell ${r.isName ? "name-single-line" : ""}" style="${
-                        r.isName ? `font-size:${nameFontPx}px;` : ""
-                      }">${r.value}</td>
-                        </tr>
-                      `
-                    )
-                    .join("")}
-                </tbody>
-              </table>
-            </div>
-            ${activeBanner ? `<div class="banner-row">${activeBanner}</div>` : ""}
-            <div class="slip-footer">Developed by Rakib Hasan</div>
           </div>
         `;
       })
@@ -372,20 +376,21 @@ export default function MiniPrintModal({
           @page { size: ${activeSizeConfig.paperCssSize}; margin: 3mm 2mm; }
           * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
           body { font-family: "Noto Sans Bengali", "Hind Siliguri", Arial, sans-serif; width: ${printWidthMm}mm; margin: 0 auto; padding: 1.5mm; color: #000; background: #fff; filter: grayscale(100%); }
-          .slip-page { display: flex; flex-direction: column; justify-content: space-between; margin-top: 2.5mm; margin-bottom: 4.5mm; padding-bottom: 2.5mm; break-inside: avoid; page-break-inside: avoid; }
+          .slip-page { margin-top: 2.5mm; margin-bottom: 4.5mm; break-inside: avoid; page-break-inside: avoid; }
           .slip-page:first-child { margin-top: 1mm; }
           .page-break { page-break-before: always; break-before: page; }
+          .slip-inner { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: space-between; border: 1.6px solid #000; border-radius: 7px; padding: 3.2mm 2.8mm; outline: 0.7px dashed #000; outline-offset: -3.2px; }
           .title-wrap { text-align: center; }
-          .title-pill { display: inline-block; max-width: 78%; background: #000; color: #fff; font-size: ${(11.2 * s).toFixed(1)}px; font-weight: 900; padding: ${(2.5 * s).toFixed(1)}px ${(12 * s).toFixed(1)}px; border-radius: 9999px; line-height: 1.2; white-space: nowrap; }
-          .middle-watermark-zone { position: relative; margin-top: ${(5 * s).toFixed(1)}px; padding: ${(2 * s).toFixed(1)}px 0; overflow: hidden; flex: 1; }
+          .title-pill { display: inline-block; max-width: 78%; background: #000; color: #fff; font-size: ${(11 * s).toFixed(1)}px; font-weight: 900; padding: ${(2.2 * s).toFixed(1)}px ${(12 * s).toFixed(1)}px; border-radius: 9999px; line-height: 1.2; white-space: nowrap; }
+          .middle-watermark-zone { position: relative; margin-top: ${(4.5 * s).toFixed(1)}px; padding: ${(1.5 * s).toFixed(1)}px 0; overflow: hidden; flex: 1; }
           .info-table { position: relative; z-index: 1; width: 100%; border-collapse: collapse; }
-          .info-table td { vertical-align: top; padding: ${(2 * s).toFixed(1)}px 1px; font-size: ${(10 * s).toFixed(1)}px; line-height: 1.3; }
-          .lbl-cell { width: 42%; font-weight: 700; white-space: nowrap; }
-          .col-cell { width: 4%; font-weight: 900; text-align: center; }
-          .val-cell { width: 54%; font-weight: 900; overflow-wrap: anywhere; }
-          .name-single-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.2px; }
-          .banner-row { margin-top: ${(4 * s).toFixed(1)}px; padding-top: ${(3 * s).toFixed(1)}px; border-top: 1px dashed #000; text-align: center; font-size: ${(9 * s).toFixed(1)}px; font-weight: 800; line-height: 1.25; }
-          .slip-footer { margin-top: ${(3 * s).toFixed(1)}px; text-align: center; font-size: ${(7.8 * s).toFixed(1)}px; color: #222; }
+          .info-table td { vertical-align: top; padding: ${(1.8 * s).toFixed(1)}px 0.5px; font-size: ${(9.8 * s).toFixed(1)}px; line-height: 1.28; }
+          .lbl-cell { width: 34%; font-weight: 700; white-space: nowrap; }
+          .col-cell { width: 3%; font-weight: 900; text-align: center; padding-right: 1px; }
+          .val-cell { width: 63%; font-weight: 900; overflow-wrap: anywhere; }
+          .name-single-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.25px; }
+          .banner-row { margin-top: ${(3.5 * s).toFixed(1)}px; padding-top: ${(2.5 * s).toFixed(1)}px; border-top: 1px dashed #000; text-align: center; font-size: ${(8.8 * s).toFixed(1)}px; font-weight: 800; line-height: 1.22; }
+          .slip-footer { margin-top: ${(2.5 * s).toFixed(1)}px; text-align: center; font-size: ${(7.5 * s).toFixed(1)}px; color: #222; }
         </style>
       </head>
       <body>${slipsMarkup}<script>window.onload = function () { window.print(); };</script></body>
@@ -644,19 +649,21 @@ export default function MiniPrintModal({
               width: `${previewWidthPx}px`,
               minHeight: `${previewMinHeightPx}px`,
             }}
-            className="shrink-0 bg-white text-black border border-black/30 rounded-xl p-3 shadow-sm grayscale flex flex-col justify-between transition-all"
+            className="relative shrink-0 bg-white text-black border-2 border-black rounded-xl p-2.5 shadow-sm grayscale flex flex-col justify-between transition-all"
           >
-            <div>
+            <div className="pointer-events-none absolute inset-[4px] rounded-[8px] border border-dashed border-black/70" />
+
+            <div className="relative z-10">
               <div className="text-center">
                 <span
-                  style={{ fontSize: `${Math.max(12, Math.round(14.5 * slipScale))}px` }}
+                  style={{ fontSize: `${Math.max(12, Math.round(14 * slipScale))}px` }}
                   className="inline-block max-w-[78%] rounded-full bg-black text-white font-black py-1 px-4 leading-tight whitespace-nowrap"
                 >
                   ভোটার তথ্য স্লিপ
                 </span>
               </div>
               <div
-                style={{ fontSize: `${Math.max(10, Math.round(11.5 * slipScale))}px` }}
+                style={{ fontSize: `${Math.max(10, Math.round(11.2 * slipScale))}px` }}
                 className="relative mt-2.5 py-1 overflow-hidden space-y-1.5 leading-snug"
               >
                 {watermarkUrl && (
@@ -673,25 +680,30 @@ export default function MiniPrintModal({
                 )}
                 <div className="relative z-10 space-y-1.5">
                   {slipRows.map((row) => (
-                    <div key={row.label} className="grid grid-cols-12 gap-1 items-center">
-                      <span className="col-span-5 font-bold text-black flex items-center gap-1 whitespace-nowrap">
+                    <div
+                      key={row.label}
+                      className="grid grid-cols-[94px_10px_1fr] gap-0.5 items-center"
+                    >
+                      <span className="font-bold text-black flex items-center gap-1 whitespace-nowrap">
                         <span>{row.icon}</span>
                         <span className="truncate">{row.label}</span>
                       </span>
-                      <span className="col-span-1 font-extrabold text-center text-black">:</span>
+                      <span className="font-extrabold text-center text-black">:</span>
                       <span
                         style={
                           row.isName
                             ? {
                                 fontSize: `${Math.max(
-                                  9,
+                                  8.8,
                                   Math.round(11.5 * slipScale * currentNameScale)
                                 )}px`,
                               }
                             : undefined
                         }
-                        className={`col-span-6 font-extrabold text-black ${
-                          row.isName ? "whitespace-nowrap overflow-hidden text-ellipsis" : "break-words"
+                        className={`font-extrabold text-black ${
+                          row.isName
+                            ? "whitespace-nowrap overflow-hidden text-ellipsis"
+                            : "break-words"
                         }`}
                       >
                         {row.value}
@@ -702,17 +714,17 @@ export default function MiniPrintModal({
               </div>
             </div>
 
-            <div>
+            <div className="relative z-10">
               {activeBanner && (
                 <div
-                  style={{ fontSize: `${Math.max(9.5, Math.round(10.8 * slipScale))}px` }}
+                  style={{ fontSize: `${Math.max(9.5, Math.round(10.5 * slipScale))}px` }}
                   className="mt-2 pt-1.5 border-t border-dashed border-black text-center font-extrabold text-black leading-snug"
                 >
                   {activeBanner}
                 </div>
               )}
               <p
-                style={{ fontSize: `${Math.max(8, Math.round(9.2 * slipScale))}px` }}
+                style={{ fontSize: `${Math.max(8, Math.round(9 * slipScale))}px` }}
                 className="mt-1 text-center text-neutral-700 leading-tight"
               >
                 Developed by Rakib Hasan

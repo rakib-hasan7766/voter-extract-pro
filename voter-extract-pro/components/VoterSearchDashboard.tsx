@@ -27,6 +27,9 @@ import {
   Star,
   HeartHandshake,
   Printer,
+  StickyNote,
+  CheckSquare,
+  Square,
 } from "lucide-react";
 import { ProcessingStatus } from "@/types/voter";
 import { VoterWithSource } from "@/app/page";
@@ -68,6 +71,23 @@ interface FamilyMemberRelation {
 
 const ITEMS_PER_PAGE = 20;
 const SEARCH_DEBOUNCE_MS = 180;
+const CARD_NOTES_STORAGE_KEY = "voter_extract_card_notes_v1";
+
+function toAsciiDigits(input: string): string {
+  const bnDigits: Record<string, string> = {
+    "০": "0",
+    "১": "1",
+    "২": "2",
+    "৩": "3",
+    "৪": "4",
+    "৫": "5",
+    "৬": "6",
+    "৭": "7",
+    "৮": "8",
+    "৯": "9",
+  };
+  return input.replace(/[০-৯]/g, (d) => bnDigits[d] || d);
+}
 
 function normalizeBanglaText(input: string): string {
   if (!input || input === "-" || input === "অস্পষ্ট") return "";
@@ -100,19 +120,7 @@ function normalizeBanglaText(input: string): string {
     .replace(/্ব/g, "")
     .replace(/্/g, "");
 
-  const bnDigits: Record<string, string> = {
-    "০": "0",
-    "১": "1",
-    "২": "2",
-    "৩": "3",
-    "৪": "4",
-    "৫": "5",
-    "৬": "6",
-    "৭": "7",
-    "৮": "8",
-    "৯": "9",
-  };
-  s = s.replace(/[০-৯]/g, (d) => bnDigits[d] || d);
+  s = toAsciiDigits(s);
 
   return s.replace(/\s+/g, " ").trim();
 }
@@ -131,19 +139,7 @@ function getCorePersonName(name: string): string {
 
 function extractBirthYear(dob: string): number | null {
   if (!dob) return null;
-  const bnDigits: Record<string, string> = {
-    "০": "0",
-    "১": "1",
-    "২": "2",
-    "৩": "3",
-    "৪": "4",
-    "৫": "5",
-    "৬": "6",
-    "৭": "7",
-    "৮": "8",
-    "৯": "9",
-  };
-  const eng = dob.replace(/[০-৯]/g, (d) => bnDigits[d] || d);
+  const eng = toAsciiDigits(dob);
   const match = eng.match(/(19\d{2}|20\d{2})/);
   return match ? parseInt(match[1], 10) : null;
 }
@@ -279,6 +275,24 @@ function computeFamilyForTarget(
   return relations;
 }
 
+function matchSerialNumber(serial: string, rawQuery: string): { score: number; isFuzzy: boolean } {
+  const cleanSerial = toAsciiDigits(String(serial || "")).replace(/^#/, "").trim();
+  const cleanQuery = toAsciiDigits(rawQuery).replace(/^#/, "").trim();
+  if (!cleanSerial || !cleanQuery) return { score: 0, isFuzzy: false };
+
+  if (cleanSerial === cleanQuery) return { score: 100, isFuzzy: false };
+  if (cleanSerial.startsWith(cleanQuery)) return { score: 92, isFuzzy: false };
+  if (cleanSerial.includes(cleanQuery)) return { score: 85, isFuzzy: true };
+
+  const numSerial = parseInt(cleanSerial, 10);
+  const numQuery = parseInt(cleanQuery, 10);
+  if (!Number.isNaN(numSerial) && !Number.isNaN(numQuery) && numSerial === numQuery) {
+    return { score: 98, isFuzzy: false };
+  }
+
+  return { score: 0, isFuzzy: false };
+}
+
 function getFuzzyMatchScore(
   rawTarget: string,
   rawQuery: string,
@@ -369,18 +383,68 @@ export default function VoterSearchDashboard({
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [searchBy, setSearchBy] = useState<
-    "all" | "name" | "father" | "voterNo" | "address" | "serialGiven" | "starred" | "uncertain"
+    | "all"
+    | "serial"
+    | "name"
+    | "father"
+    | "voterNo"
+    | "address"
+    | "serialGiven"
+    | "starred"
+    | "uncertain"
   >("name");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState<number>(ITEMS_PER_PAGE);
   const [isListening, setIsListening] = useState<boolean>(false);
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
 
+  // কার্ড নোট (localStorage-এ পার্সিস্ট)
+  const [cardNotes, setCardNotes] = useState<Record<string, string>>({});
+  const [editingNoteUid, setEditingNoteUid] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState<string>("");
+
+  // মাল্টিপল সিলেকশন
+  const [selectedUids, setSelectedUids] = useState<string[]>([]);
+  const [bulkFeedback, setBulkFeedback] = useState<string | null>(null);
+
   const [selectedFamilyRootUid, setSelectedFamilyRootUid] = useState<string | null>(null);
   const [printVoter, setPrintVoter] = useState<VoterWithSource | null>(null);
 
   const addMoreInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<any>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = window.localStorage.getItem(CARD_NOTES_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          setCardNotes(parsed);
+        }
+      }
+    } catch {}
+  }, []);
+
+  const saveCardNote = (uid: string, text: string) => {
+    const trimmed = text.trim();
+    setCardNotes((prev) => {
+      const next = { ...prev };
+      if (trimmed) {
+        next[uid] = trimmed;
+      } else {
+        delete next[uid];
+      }
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(CARD_NOTES_STORAGE_KEY, JSON.stringify(next));
+        } catch {}
+      }
+      return next;
+    });
+    setEditingNoteUid(null);
+    setNoteDraft("");
+  };
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -397,6 +461,10 @@ export default function VoterSearchDashboard({
   useEffect(() => {
     setVisibleCount(ITEMS_PER_PAGE);
   }, [debouncedQuery, searchBy, activeAreaId]);
+
+  useEffect(() => {
+    setSelectedUids([]);
+  }, [activeAreaId]);
 
   useEffect(() => {
     return () => {
@@ -548,7 +616,9 @@ export default function VoterSearchDashboard({
 
       let bestMatch = { score: 0, isFuzzy: false };
 
-      if (searchBy === "name") {
+      if (searchBy === "serial") {
+        bestMatch = matchSerialNumber(v.serial, rawQuery);
+      } else if (searchBy === "name") {
         bestMatch = getFuzzyMatchScore(v.name, rawQuery, normQuery);
       } else if (searchBy === "father") {
         bestMatch = getFuzzyMatchScore(v.fatherName, rawQuery, normQuery);
@@ -557,7 +627,9 @@ export default function VoterSearchDashboard({
       } else if (searchBy === "address") {
         bestMatch = getFuzzyMatchScore(v.address, rawQuery, normQuery);
       } else {
+        const serialMatch = matchSerialNumber(v.serial, rawQuery);
         const candidates = [
+          serialMatch,
           getFuzzyMatchScore(v.name, rawQuery, normQuery),
           getFuzzyMatchScore(v.fatherName, rawQuery, normQuery),
           getFuzzyMatchScore(v.motherName, rawQuery, normQuery),
@@ -607,11 +679,178 @@ export default function VoterSearchDashboard({
     return map;
   }, [visibleResults, preparedVoters]);
 
+  const formatVoterText = (voter: VoterWithSource, uid: string) => {
+    const note = cardNotes[uid];
+    return [
+      `ক্রমিক: ${voter.serial}`,
+      `নাম: ${voter.name}`,
+      `ভোটার নং: ${voter.voterNo}`,
+      `পিতা/স্বামী: ${voter.fatherName}`,
+      `মাতা: ${voter.motherName}`,
+      `পেশা: ${voter.occupation}`,
+      `জন্ম তারিখ: ${voter.dob}`,
+      `ঠিকানা: ${voter.address}`,
+      ...(note ? [`নোট: ${note}`] : []),
+    ].join("\n");
+  };
+
   const handleCopy = (voter: VoterWithSource, uid: string) => {
-    const text = `ক্রমিক: ${voter.serial}\nনাম: ${voter.name}\nভোটার নং: ${voter.voterNo}\nপিতা/স্বামী: ${voter.fatherName}\nমাতা: ${voter.motherName}\nপেশা: ${voter.occupation}\nজন্ম তারিখ: ${voter.dob}\nঠিকানা: ${voter.address}`;
-    navigator.clipboard.writeText(text);
+    navigator.clipboard.writeText(formatVoterText(voter, uid));
     setCopiedId(uid);
     setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const toggleSelectUid = (uid: string) => {
+    setSelectedUids((prev) =>
+      prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]
+    );
+  };
+
+  const toggleSelectVisible = () => {
+    const visibleUids = visibleResults.map(
+      (r, idx) => r.voter._uid || `${r.voter.voterNo}-${r.voter.serial}-${idx}`
+    );
+    const allSelected =
+      visibleUids.length > 0 && visibleUids.every((id) => selectedUids.includes(id));
+
+    if (allSelected) {
+      setSelectedUids((prev) => prev.filter((id) => !visibleUids.includes(id)));
+    } else {
+      setSelectedUids((prev) => Array.from(new Set([...prev, ...visibleUids])));
+    }
+  };
+
+  const selectedVotersWithUid = useMemo(() => {
+    const set = new Set(selectedUids);
+    return preparedVoters.filter((p) => set.has(p.uid));
+  }, [preparedVoters, selectedUids]);
+
+  const showBulkNotice = (msg: string) => {
+    setBulkFeedback(msg);
+    setTimeout(() => setBulkFeedback(null), 2500);
+  };
+
+  const handleBulkSerialGiven = () => {
+    selectedVotersWithUid.forEach((item) => {
+      if (!item.voter.isSerialGiven) {
+        onToggleSerialGiven(item.uid);
+      }
+    });
+    showBulkNotice(`${selectedVotersWithUid.length} জনকে সিরিয়াল দেওয়া হয়েছে মার্ক করা হলো।`);
+  };
+
+  const handleBulkStar = () => {
+    selectedVotersWithUid.forEach((item) => {
+      if (!item.voter.isStarred) {
+        onToggleStar(item.uid);
+      }
+    });
+    showBulkNotice(`${selectedVotersWithUid.length} জনকে গুরুত্বপূর্ণ (★) করা হলো।`);
+  };
+
+  const handleBulkCopy = () => {
+    if (selectedVotersWithUid.length === 0) return;
+    const combined = selectedVotersWithUid
+      .map((item) => formatVoterText(item.voter, item.uid))
+      .join("\n------------------\n");
+    navigator.clipboard.writeText(combined);
+    showBulkNotice(`${selectedVotersWithUid.length} জনের তথ্য কপি হয়েছে।`);
+  };
+
+  const printSlipListHtml = (
+    title: string,
+    items: { voter: VoterWithSource; uid: string; relation?: string }[]
+  ) => {
+    const slipsHtml = items
+      .map(({ voter, uid, relation }) => {
+        const note = cardNotes[uid];
+        return `
+          <div class="slip-card">
+            <div class="slip-head">
+              <strong>#${voter.serial} — ${voter.name}</strong>
+              ${relation ? `<span class="rel">${relation}</span>` : ""}
+            </div>
+            <div class="slip-row"><span>পিতা/স্বামী:</span> ${voter.fatherName || "-"}</div>
+            <div class="slip-row"><span>মাতা:</span> ${voter.motherName || "-"}</div>
+            <div class="slip-row"><span>ঠিকানা:</span> ${voter.address || "-"}</div>
+            ${note ? `<div class="slip-note">নোট: ${note}</div>` : ""}
+          </div>
+        `;
+      })
+      .join("");
+
+    const html = `
+      <!DOCTYPE html>
+      <html lang="bn">
+      <head>
+        <meta charset="utf-8" />
+        <title>${title}</title>
+        <style>
+          @page { size: 58mm auto; margin: 2mm; }
+          * { box-sizing: border-box; }
+          body {
+            font-family: "Noto Sans Bengali", "Hind Siliguri", Arial, sans-serif;
+            width: 54mm;
+            margin: 0 auto;
+            color: #000;
+            background: #fff;
+          }
+          .doc-title {
+            text-align: center;
+            font-size: 12px;
+            font-weight: 900;
+            border-bottom: 1.5px solid #000;
+            padding-bottom: 3px;
+            margin-bottom: 6px;
+          }
+          .slip-card {
+            border-bottom: 1px dashed #000;
+            padding: 5px 0 6px;
+            margin-bottom: 4px;
+            page-break-inside: avoid;
+          }
+          .slip-head {
+            display: flex;
+            justify-content: space-between;
+            gap: 4px;
+            font-size: 11px;
+            margin-bottom: 2px;
+          }
+          .rel {
+            font-size: 8.5px;
+            border: 1px solid #000;
+            border-radius: 999px;
+            padding: 0 5px;
+            white-space: nowrap;
+          }
+          .slip-row {
+            font-size: 9.8px;
+            line-height: 1.3;
+          }
+          .slip-row span { font-weight: 700; }
+          .slip-note {
+            margin-top: 2px;
+            font-size: 9px;
+            font-style: italic;
+          }
+        </style>
+      </head>
+      <body>
+        <div class="doc-title">${title} (${items.length} জন)</div>
+        ${slipsHtml}
+        <script>window.onload = function () { window.print(); };</script>
+      </body>
+      </html>
+    `;
+
+    const win = window.open("", "_blank", "width=420,height=640");
+    if (!win) {
+      window.print();
+      return;
+    }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
   };
 
   const activeFamilyRelations = useMemo(() => {
@@ -622,6 +861,42 @@ export default function VoterSearchDashboard({
       preparedVoters
     );
   }, [selectedFamilyRoot, preparedVoters]);
+
+  const handleCopyFamily = () => {
+    if (!selectedFamilyRoot) return;
+    const allFamily = [
+      { voter: selectedFamilyRoot.voter, uid: selectedFamilyRoot.uid, relation: "নির্বাচিত ভোটার" },
+      ...activeFamilyRelations.map((r, idx) => ({
+        voter: r.voter,
+        uid: r.voter._uid || `fam-${idx}`,
+        relation: r.relation,
+      })),
+    ];
+    const text = allFamily
+      .map((item) => `[${item.relation}]\n${formatVoterText(item.voter, item.uid)}`)
+      .join("\n====================\n");
+    navigator.clipboard.writeText(text);
+    showBulkNotice(`${allFamily.length} জনের পারিবারিক তথ্য কপি হয়েছে।`);
+  };
+
+  const handlePrintFamily = () => {
+    if (!selectedFamilyRoot) return;
+    const allFamily = [
+      { voter: selectedFamilyRoot.voter, uid: selectedFamilyRoot.uid, relation: "নির্বাচিত ভোটার" },
+      ...activeFamilyRelations.map((r, idx) => ({
+        voter: r.voter,
+        uid: r.voter._uid || `fam-${idx}`,
+        relation: r.relation,
+      })),
+    ];
+    printSlipListHtml(`${selectedFamilyRoot.voter.name} এর পরিবার`, allFamily);
+  };
+
+  const allVisibleSelected =
+    visibleResults.length > 0 &&
+    visibleResults.every((r, idx) =>
+      selectedUids.includes(r.voter._uid || `${r.voter.voterNo}-${r.voter.serial}-${idx}`)
+    );
 
   return (
     <div className="pt-4 sm:pt-7 max-w-6xl mx-auto">
@@ -826,7 +1101,9 @@ export default function VoterSearchDashboard({
             placeholder={
               isListening
                 ? "শুনছি... বাংলায় নাম বলুন..."
-                : "নাম লিখুন অথবা ডানপাশের মাইকে চাপ দিয়ে মুখে বলুন..."
+                : searchBy === "serial"
+                ? "সিরিয়াল নম্বর লিখুন (যেমন: ০০১ বা 125)..."
+                : "নাম বা সিরিয়াল লিখুন অথবা ডানপাশের মাইকে চাপ দিয়ে মুখে বলুন..."
             }
             className={`w-full pl-10 sm:pl-12 pr-20 py-3.5 sm:py-4 rounded-2xl bg-white border-2 text-sm sm:text-base font-medium text-slate-900 placeholder-slate-400 shadow-lg focus:outline-none transition ${
               isListening
@@ -883,6 +1160,7 @@ export default function VoterSearchDashboard({
             </span>
             {[
               { id: "name", label: "ভোটারের নাম" },
+              { id: "serial", label: "সিরিয়াল নং" },
               { id: "father", label: "পিতা / স্বামী" },
               { id: "voterNo", label: "ভোটার নম্বর" },
               { id: "address", label: "ঠিকানা" },
@@ -919,7 +1197,22 @@ export default function VoterSearchDashboard({
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm font-semibold">
+          <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-semibold">
+            {visibleResults.length > 0 && (
+              <button
+                type="button"
+                onClick={toggleSelectVisible}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-bold transition cursor-pointer"
+              >
+                {allVisibleSelected ? (
+                  <CheckSquare className="h-3.5 w-3.5 text-amber-300" />
+                ) : (
+                  <Square className="h-3.5 w-3.5 text-emerald-200" />
+                )}
+                <span>{allVisibleSelected ? "সব আনসিলেক্ট" : "দৃশ্যমান সিলেক্ট"}</span>
+              </button>
+            )}
+
             <UserCheck className="h-4 w-4 text-amber-300 shrink-0" />
             {rawQuery ? (
               <span className="text-emerald-100">
@@ -944,6 +1237,67 @@ export default function VoterSearchDashboard({
           </div>
         </div>
       </div>
+
+      {/* মাল্টিপল সিলেক্ট অ্যাকশন বার */}
+      {selectedUids.length > 0 && (
+        <div className="sticky top-2 z-40 mt-4 rounded-2xl bg-emerald-950 text-white px-4 py-3 shadow-xl border border-emerald-600/60 flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs sm:text-sm font-extrabold text-amber-300">
+            ✓ {selectedUids.length} জন সিলেক্ট করা হয়েছে
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleBulkSerialGiven}
+              className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold transition cursor-pointer"
+            >
+              ✓ সিরিয়াল মার্ক
+            </button>
+            <button
+              type="button"
+              onClick={handleBulkStar}
+              className="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition cursor-pointer"
+            >
+              ★ স্টার
+            </button>
+            <button
+              type="button"
+              onClick={handleBulkCopy}
+              className="px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold transition cursor-pointer"
+            >
+              কপি
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                printSlipListHtml(
+                  "সিলেক্টেড ভোটার স্লিপ",
+                  selectedVotersWithUid.map((item) => ({
+                    voter: item.voter,
+                    uid: item.uid,
+                  }))
+                )
+              }
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-xs font-bold transition cursor-pointer"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              <span>প্রিন্ট</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedUids([])}
+              className="px-2.5 py-1.5 rounded-xl bg-rose-500/30 hover:bg-rose-500/50 text-rose-100 text-xs font-bold transition cursor-pointer"
+            >
+              বাতিল
+            </button>
+          </div>
+        </div>
+      )}
+
+      {bulkFeedback && (
+        <div className="mt-3 rounded-xl bg-emerald-50 border border-emerald-300 px-4 py-2 text-xs font-bold text-emerald-900 text-center">
+          {bulkFeedback}
+        </div>
+      )}
 
       {/* ভোটার কার্ড গ্রিড */}
       {matchedResults.length === 0 ? (
@@ -973,13 +1327,17 @@ export default function VoterSearchDashboard({
             {visibleResults.map(({ voter, isFuzzy }, idx) => {
               const uid = voter._uid || `${voter.voterNo}-${voter.serial}-${idx}`;
               const isCopied = copiedId === uid;
+              const isSelected = selectedUids.includes(uid);
               const familyRelations = visibleFamilyMap.get(uid) || [];
+              const savedNote = cardNotes[uid];
 
               return (
                 <div
                   key={uid}
                   className={`group relative overflow-hidden rounded-2xl border border-l-4 bg-white shadow-[0_6px_24px_-8px_rgba(6,78,59,0.14)] transition-colors duration-200 ${
-                    voter.isSerialGiven
+                    isSelected
+                      ? "ring-2 ring-emerald-600 border-emerald-600 border-l-emerald-700"
+                      : voter.isSerialGiven
                       ? "border-emerald-400 border-l-emerald-600 bg-emerald-50/20"
                       : voter.isStarred
                       ? "border-amber-300 border-l-amber-500 ring-1 ring-amber-300/60"
@@ -1011,7 +1369,24 @@ export default function VoterSearchDashboard({
                     )}
 
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-start gap-2.5 min-w-0">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => toggleSelectUid(uid)}
+                          className={`mt-1 p-1 rounded-lg border transition cursor-pointer shrink-0 ${
+                            isSelected
+                              ? "bg-emerald-700 border-emerald-700 text-white"
+                              : "bg-white border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                          }`}
+                          title="সিলেক্ট করুন"
+                        >
+                          {isSelected ? (
+                            <CheckSquare className="h-3.5 w-3.5" />
+                          ) : (
+                            <Square className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+
                         <span
                           className={`mt-0.5 inline-flex shrink-0 items-center justify-center rounded-xl px-2.5 py-1 text-xs font-extrabold tracking-wider shadow-xs ${
                             voter.isStarred
@@ -1046,8 +1421,28 @@ export default function VoterSearchDashboard({
                         </div>
                       </div>
 
-                      {/* ডান পাশের স্টার, প্রিন্ট, কপি ও একক ডিলিট বাটন */}
+                      {/* ডান পাশের নোট, স্টার, প্রিন্ট, কপি ও একক ডিলিট বাটন */}
                       <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 flex-wrap justify-end">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (editingNoteUid === uid) {
+                              setEditingNoteUid(null);
+                            } else {
+                              setEditingNoteUid(uid);
+                              setNoteDraft(savedNote || "");
+                            }
+                          }}
+                          className={`inline-flex items-center justify-center rounded-xl border p-1.5 shadow-2xs transition cursor-pointer ${
+                            savedNote
+                              ? "border-amber-400 bg-amber-100 text-amber-900"
+                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                          }`}
+                          title="কার্ড নোট যোগ/এডিট করুন"
+                        >
+                          <StickyNote className="h-3.5 w-3.5" />
+                        </button>
+
                         <button
                           type="button"
                           onClick={() => onToggleStar(uid)}
@@ -1196,6 +1591,49 @@ export default function VoterSearchDashboard({
                       </p>
                     </div>
 
+                    {/* কার্ড নোট ডিসপ্লে / এডিটর */}
+                    {editingNoteUid === uid ? (
+                      <div className="rounded-xl border border-amber-300 bg-amber-50/70 p-2.5 space-y-2">
+                        <input
+                          type="text"
+                          value={noteDraft}
+                          onChange={(e) => setNoteDraft(e.target.value)}
+                          placeholder="এই ভোটারের জন্য ছোট নোট লিখুন..."
+                          className="w-full rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:outline-none focus:border-emerald-600"
+                        />
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setEditingNoteUid(null)}
+                            className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-slate-200/70 cursor-pointer"
+                          >
+                            বাতিল
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => saveCardNote(uid, noteDraft)}
+                            className="px-3 py-1 rounded-lg text-[11px] font-extrabold bg-emerald-700 hover:bg-emerald-800 text-white cursor-pointer"
+                          >
+                            নোট সেভ
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      savedNote && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingNoteUid(uid);
+                            setNoteDraft(savedNote);
+                          }}
+                          className="w-full text-left rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-1.5 text-xs font-semibold text-amber-950 flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <StickyNote className="h-3.5 w-3.5 text-amber-700 shrink-0" />
+                          <span className="truncate">{savedNote}</span>
+                        </button>
+                      )
+                    )}
+
                     {/* পরিবারের সদস্যদের বাটন */}
                     {familyRelations.length > 0 && (
                       <div className="pt-1">
@@ -1293,7 +1731,7 @@ export default function VoterSearchDashboard({
               <div>
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 mb-1">
                   <HeartHandshake className="h-4 w-4" />
-                  <span>ভিজ্যুয়াল ফ্যামিলি ট্রি (বংশলতিকা)</span>
+                  <span>ভিজ্যুয়াল ফ্যামিলি ট্রি (বংশতালিকা)</span>
                 </div>
                 <h3 className="text-base sm:text-lg font-extrabold leading-snug">
                   {selectedFamilyRoot.voter.name} এর পরিবার
@@ -1303,13 +1741,31 @@ export default function VoterSearchDashboard({
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setSelectedFamilyRootUid(null)}
-                className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white transition cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleCopyFamily}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition cursor-pointer"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  <span>পরিবার কপি</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintFamily}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-300 hover:bg-amber-200 text-emerald-950 text-xs font-extrabold transition cursor-pointer"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  <span>পরিবার প্রিন্ট</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedFamilyRootUid(null)}
+                  className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white transition cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
             </div>
 
             <div className="p-4 sm:p-6 overflow-y-auto bg-gradient-to-b from-[#eef8f3] to-[#f8fcfa] space-y-2">

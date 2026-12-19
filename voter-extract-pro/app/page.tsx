@@ -24,6 +24,7 @@ import {
   pushSingleAreaToCloud,
   pullAllAreasFromCloud,
   subscribeToAreaChanges,
+  deleteAreaFromCloud,
 } from "@/lib/voterStorage";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { supabase } from "@/lib/supabaseClient";
@@ -394,6 +395,7 @@ export default function HomePage() {
   const handleDeleteArea = (areaId: string) => {
     const targetArea = areasRef.current.find((a) => a.id === areaId);
     requestAdminDelete(`"${targetArea?.name || "এলাকা"}" ডিলিট করুন`, () => {
+      void deleteAreaFromCloud(areaId);
       setAreas((prev) => {
         const filtered = prev.filter((a) => a.id !== areaId);
         if (filtered.length === 0) {

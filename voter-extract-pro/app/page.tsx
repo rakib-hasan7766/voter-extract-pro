@@ -82,7 +82,6 @@ export default function HomePage() {
     message: "",
   });
 
-  // শুধু ডিলিট/রিমুভ কাজের জন্য পিন মোডাল
   const [deleteModalTitle, setDeleteModalTitle] = useState<string | null>(null);
   const [deletePinInput, setDeletePinInput] = useState<string>("");
   const [deletePinError, setDeletePinError] = useState<string | null>(null);
@@ -100,7 +99,6 @@ export default function HomePage() {
 
   const qualityReport = useMemo(() => analyzeAreaDataQuality(voters), [voters]);
 
-  // Auth Session Listener
   useEffect(() => {
     let mounted = true;
     if (!supabase) return;
@@ -321,7 +319,6 @@ export default function HomePage() {
     return () => clearTimeout(timer);
   }, [areas, activeAreaId, isRestoring]);
 
-  // ১. Auth Gate: প্রথমেই লগইন পেজ
   if (authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#eaf5ef] text-emerald-950 text-sm font-bold">
@@ -334,7 +331,6 @@ export default function HomePage() {
     return <LoginView onSuccess={() => void refresh()} />;
   }
 
-  // ২. Pending Gate: রেজিস্ট্রেশন করা ইউজার অ্যাডমিন Approve না করা পর্যন্ত পেন্ডিং থাকবে
   if (profile && !profile.is_active) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[radial-gradient(circle_at_top_left,#dff3ec_0%,#f3f7f8_45%,#f7e9f2_100%)] p-4">

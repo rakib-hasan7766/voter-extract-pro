@@ -100,7 +100,7 @@ export default function MiniPrintModal({
   const currentVoter = slipList[activeIndex] || voter;
 
   const [selectedSize, setSelectedSize] = useState<PrintPresetSize>("2x1-58mm");
-  const [slipScale, setSlipScale] = useState<number>(1); // Default 100%
+  const [slipScale, setSlipScale] = useState<number>(1);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
   const [watermarkUrl, setWatermarkUrl] = useState<string | null>(null);
   const [watermarkOpacity, setWatermarkOpacity] = useState<number>(0.15);
@@ -167,7 +167,6 @@ export default function MiniPrintModal({
     [selectedSize]
   );
 
-  // স্লাইডারে ডিফল্ট 100% দেখাতে slipScale * 100 ব্যবহার হবে; প্রিন্টে সাইজ ফ্যাক্টর যুক্ত হবে
   const printScale = useMemo(
     () => Number((slipScale * activeSizeConfig.scaleFactor).toFixed(2)),
     [slipScale, activeSizeConfig.scaleFactor]
@@ -333,8 +332,9 @@ export default function MiniPrintModal({
 
         return `
           <div class="slip-page ${idx > 0 ? "page-break" : ""}" style="min-height:${minHeightMm}mm;">
-            <div class="title-pill">ভোটার তথ্য স্লিপ</div>
-            <div class="sub-title">নির্বাচন কমিশনের তথ্য অনুযায়ী যাচাই করুন</div>
+            <div class="title-wrap">
+              <div class="title-pill">ভোটার তথ্য স্লিপ</div>
+            </div>
             <div class="middle-watermark-zone">
               ${watermarkBlock}
               <table class="info-table">
@@ -369,14 +369,15 @@ export default function MiniPrintModal({
         <meta charset="utf-8" />
         <title>Voter Slip</title>
         <style>
-          @page { size: ${activeSizeConfig.paperCssSize}; margin: 1.5mm; }
+          @page { size: ${activeSizeConfig.paperCssSize}; margin: 3mm 2mm; }
           * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
           body { font-family: "Noto Sans Bengali", "Hind Siliguri", Arial, sans-serif; width: ${printWidthMm}mm; margin: 0 auto; padding: 1.5mm; color: #000; background: #fff; filter: grayscale(100%); }
-          .slip-page { display: flex; flex-direction: column; justify-content: space-between; padding-bottom: 2mm; }
+          .slip-page { display: flex; flex-direction: column; justify-content: space-between; margin-top: 2.5mm; margin-bottom: 4.5mm; padding-bottom: 2.5mm; break-inside: avoid; page-break-inside: avoid; }
+          .slip-page:first-child { margin-top: 1mm; }
           .page-break { page-break-before: always; break-before: page; }
-          .title-pill { background: #000; color: #fff; font-size: ${(11.5 * s).toFixed(1)}px; font-weight: 900; padding: ${(2.5 * s).toFixed(1)}px ${(9 * s).toFixed(1)}px; border-radius: 9999px; text-align: center; line-height: 1.2; }
-          .sub-title { margin-top: ${(2 * s).toFixed(1)}px; font-size: ${(8.5 * s).toFixed(1)}px; font-weight: 700; text-align: center; line-height: 1.2; }
-          .middle-watermark-zone { position: relative; margin-top: ${(4 * s).toFixed(1)}px; padding: ${(2 * s).toFixed(1)}px 0; overflow: hidden; flex: 1; }
+          .title-wrap { text-align: center; }
+          .title-pill { display: inline-block; max-width: 78%; background: #000; color: #fff; font-size: ${(11.2 * s).toFixed(1)}px; font-weight: 900; padding: ${(2.5 * s).toFixed(1)}px ${(12 * s).toFixed(1)}px; border-radius: 9999px; line-height: 1.2; white-space: nowrap; }
+          .middle-watermark-zone { position: relative; margin-top: ${(5 * s).toFixed(1)}px; padding: ${(2 * s).toFixed(1)}px 0; overflow: hidden; flex: 1; }
           .info-table { position: relative; z-index: 1; width: 100%; border-collapse: collapse; }
           .info-table td { vertical-align: top; padding: ${(2 * s).toFixed(1)}px 1px; font-size: ${(10 * s).toFixed(1)}px; line-height: 1.3; }
           .lbl-cell { width: 42%; font-weight: 700; white-space: nowrap; }
@@ -646,21 +647,17 @@ export default function MiniPrintModal({
             className="shrink-0 bg-white text-black border border-black/30 rounded-xl p-3 shadow-sm grayscale flex flex-col justify-between transition-all"
           >
             <div>
-              <div
-                style={{ fontSize: `${Math.max(12, Math.round(14.5 * slipScale))}px` }}
-                className="rounded-full bg-black text-white font-black py-1 px-3 text-center leading-tight"
-              >
-                ভোটার তথ্য স্লিপ
+              <div className="text-center">
+                <span
+                  style={{ fontSize: `${Math.max(12, Math.round(14.5 * slipScale))}px` }}
+                  className="inline-block max-w-[78%] rounded-full bg-black text-white font-black py-1 px-4 leading-tight whitespace-nowrap"
+                >
+                  ভোটার তথ্য স্লিপ
+                </span>
               </div>
-              <p
-                style={{ fontSize: `${Math.max(8.5, Math.round(9.8 * slipScale))}px` }}
-                className="mt-1 font-bold text-black text-center leading-tight"
-              >
-                নির্বাচন কমিশনের তথ্য অনুযায়ী যাচাই করুন
-              </p>
               <div
                 style={{ fontSize: `${Math.max(10, Math.round(11.5 * slipScale))}px` }}
-                className="relative mt-2 py-1 overflow-hidden space-y-1.5 leading-snug"
+                className="relative mt-2.5 py-1 overflow-hidden space-y-1.5 leading-snug"
               >
                 {watermarkUrl && (
                   <img

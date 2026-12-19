@@ -13,6 +13,7 @@ import {
 import Navbar from "@/components/Navbar";
 import UploadZone from "@/components/UploadZone";
 import VoterSearchDashboard from "@/components/VoterSearchDashboard";
+import LoginView from "@/components/LoginView";
 import { VoterRecord, ProcessingStatus } from "@/types/voter";
 import { extractVotersFromPDF } from "@/lib/pdfParser";
 import {
@@ -25,6 +26,8 @@ import {
   subscribeToAreaChanges,
 } from "@/lib/voterStorage";
 import { analyzeAreaDataQuality } from "@/lib/dataQuality";
+import { useAuthProfile } from "@/hooks/useAuthProfile";
+import { supabase } from "@/lib/supabaseClient";
 
 export type VoterWithSource = VoterRecord & {
   _uid?: string;
@@ -52,6 +55,9 @@ function createDefaultArea(index = 1, uniqueSuffix?: string): AreaWorkspace {
 }
 
 export default function HomePage() {
+  const { profile, loading: authLoading, refresh } = useAuthProfile();
+  const [hasSession, setHasSession] = useState<boolean>(false);
+
   const initialArea = useMemo(() => createDefaultArea(1), []);
   const [areas, setAreas] = useState<AreaWorkspace[]>([initialArea]);
   const [activeAreaId, setActiveAreaId] = useState<string>(initialArea.id);
@@ -90,6 +96,28 @@ export default function HomePage() {
   const rawText = activeArea?.rawText || "";
 
   const qualityReport = useMemo(() => analyzeAreaDataQuality(voters), [voters]);
+
+  // Auth Session Listener
+  useEffect(() => {
+    let mounted = true;
+    if (!supabase) return;
+
+    void supabase.auth.getSession().then(({ data }) => {
+      if (mounted) setHasSession(Boolean(data.session?.user));
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (mounted) {
+        setHasSession(Boolean(session?.user));
+        void refresh();
+      }
+    });
+
+    return () => {
+      mounted = false;
+      listener.subscription.unsubscribe();
+    };
+  }, [refresh]);
 
   const scheduleCloudPush = (area: AreaWorkspace, immediate = false) => {
     queuedCloudAreaRef.current = area;
@@ -290,12 +318,63 @@ export default function HomePage() {
     return () => clearTimeout(timer);
   }, [areas, activeAreaId, isRestoring]);
 
+  // ১. Auth Gate: প্রথমেই লগইন পেজ
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#eaf5ef] text-emerald-950 text-sm font-bold">
+        সেশন যাচাই হচ্ছে...
+      </div>
+    );
+  }
+
+  if (!hasSession && !profile) {
+    return <LoginView onSuccess={() => void refresh()} />;
+  }
+
+  // ২. Pending Gate: রেজিস্ট্রেশন করা ইউজার অ্যাডমিন Approve না করা পর্যন্ত পেন্ডিং থাকবে
+  if (profile && !profile.is_active) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[radial-gradient(circle_at_top_left,#dff3ec_0%,#f3f7f8_45%,#f7e9f2_100%)] p-4">
+        <div className="w-full max-w-md rounded-3xl border border-amber-200 bg-white p-7 text-center shadow-xl space-y-4">
+          <div className="mx-auto h-12 w-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center">
+            <Lock className="h-6 w-6" />
+          </div>
+          <h2 className="text-xl font-black text-slate-900">
+            আপনার অ্যাকাউন্ট পেন্ডিং আছে
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+            রেজিস্ট্রেশন সম্পন্ন হয়েছে ({profile.email})। অ্যাডমিন প্যানেল থেকে অনুমোদন (Approve) দিলে আপনি ড্যাশবোর্ডে প্রবেশ করতে পারবেন।
+          </p>
+          <div className="flex items-center gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              className="flex-1 rounded-xl bg-emerald-700 hover:bg-emerald-800 py-2.5 text-xs font-extrabold text-white transition cursor-pointer"
+            >
+              স্ট্যাটাস রিফ্রেশ
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                if (supabase) await supabase.auth.signOut();
+                setHasSession(false);
+                await refresh();
+              }}
+              className="flex-1 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 py-2.5 text-xs font-bold text-slate-700 transition cursor-pointer"
+            >
+              লগআউট
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const updateActiveArea = (updater: (area: AreaWorkspace) => AreaWorkspace) => {
     const targetId = activeAreaIdRef.current;
     setAreas((prev) => prev.map((a) => (a.id === targetId ? updater(a) : a)));
   };
 
-  // নতুন এলাকা ও নাম বদল সরাসরি (বাকি কন্ট্রোল /admin থেকে)
   const handleAddArea = () => {
     const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const newArea = createDefaultArea(areasRef.current.length + 1, suffix);
@@ -316,7 +395,6 @@ export default function HomePage() {
     if (target) scheduleCloudPush(target, true);
   };
 
-  // এলাকা ডিলিট -> অ্যাডমিন পিন বাধ্যতামূলক
   const handleDeleteArea = (areaId: string) => {
     const targetArea = areasRef.current.find((a) => a.id === areaId);
     requestAdminDelete(`"${targetArea?.name || "এলাকা"}" ডিলিট করুন`, () => {
@@ -441,7 +519,6 @@ export default function HomePage() {
     }
   };
 
-  // ফাইল বাদ দেওয়া -> অ্যাডমিন পিন বাধ্যতামূলক
   const handleRemoveFile = (fileNameToRemove: string) => {
     requestAdminDelete(`"${fileNameToRemove}" ফাইলটি মুছুন`, () => {
       updateActiveArea((area) => {
@@ -460,7 +537,6 @@ export default function HomePage() {
     });
   };
 
-  // ভোটার কার্ড ডিলিট -> অ্যাডমিন পিন বাধ্যতামূলক
   const handleRemoveVoter = (uid: string) => {
     requestAdminDelete("এই ভোটার কার্ডটি ডিলিট করুন", () => {
       updateActiveArea((area) => {
@@ -514,7 +590,6 @@ export default function HomePage() {
     if (areaToSync) scheduleCloudPush(areaToSync, false);
   };
 
-  // সব মুছুন -> অ্যাডমিন পিন বাধ্যতামূলক
   const handleClearCurrentArea = () => {
     requestAdminDelete(`"${activeArea?.name || "এই এলাকা"}"-এর সব ডেটা মুছুন`, () => {
       updateActiveArea((area) => {
@@ -566,7 +641,6 @@ export default function HomePage() {
 
       <Navbar />
 
-      {/* শুধু ডিলিট/রিমুভ কাজের জন্য অ্যাডমিন পিন মোডাল */}
       {deleteModalTitle && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
           <div className="w-full max-w-sm rounded-3xl border border-rose-200 bg-white p-6 shadow-2xl">
@@ -592,7 +666,7 @@ export default function HomePage() {
               {deleteModalTitle}
             </h3>
             <p className="text-xs text-slate-600 mb-4">
-              যে কোনো ডিলিট শুধু অ্যাডমিন পিন দিয়ে সম্পন্ন হবে।
+              যে কোনো ডিলিট শুধু অ্যাডমিন পিন দিয়ে সম্পন্ন হবে।
             </p>
 
             <form onSubmit={confirmAdminDelete} className="space-y-3">

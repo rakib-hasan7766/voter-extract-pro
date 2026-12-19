@@ -736,7 +736,7 @@ export default function VoterSearchDashboard({
         onToggleSerialGiven(item.uid);
       }
     });
-    showBulkNotice(`${selectedVotersWithUid.length} জনকে সিরিয়াল দেওয়া হয়েছে মার্ক করা হলো।`);
+    showBulkNotice(`${selectedVotersWithUid.length} জনকে সিরিয়াল দেওয়া হয়েছে মার্ক করা হলো।`);
   };
 
   const handleBulkStar = () => {
@@ -754,7 +754,7 @@ export default function VoterSearchDashboard({
       .map((item) => formatVoterText(item.voter, item.uid))
       .join("\n------------------\n");
     navigator.clipboard.writeText(combined);
-    showBulkNotice(`${selectedVotersWithUid.length} জনের তথ্য কপি হয়েছে।`);
+    showBulkNotice(`${selectedVotersWithUid.length} জনের তথ্য কপি হয়েছে।`);
   };
 
   const activeFamilyRelations = useMemo(() => {
@@ -773,7 +773,7 @@ export default function VoterSearchDashboard({
     );
 
   return (
-    <div className="pt-4 sm:pt-7 max-w-6xl mx-auto">
+    <div className="pt-4 sm:pt-7 w-full max-w-[1600px] mx-auto px-2 sm:px-4 lg:px-6">
       {/* গাঢ় এমারেল্ড সবুজ কন্ট্রোল ও সার্চ প্যানেল */}
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-900 p-4 sm:p-6 text-white shadow-[0_18px_40px_-12px_rgba(6,78,59,0.45)] border border-emerald-700/60">
         <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-emerald-400/15 blur-2xl" />
@@ -976,8 +976,8 @@ export default function VoterSearchDashboard({
               isListening
                 ? "শুনছি... বাংলায় নাম বলুন..."
                 : searchBy === "serial"
-                ? "সিরিয়াল নম্বর লিখুন (যেমন: ০০১ বা 125)..."
-                : "নাম বা সিরিয়াল লিখুন অথবা ডানপাশের মাইকে চাপ দিয়ে মুখে বলুন..."
+                ? "সিরিয়াল নম্বর লিখুন (যেমন: ০০১ বা 125)..."
+                : "নাম বা সিরিয়াল লিখুন অথবা ডানপাশের মাইকে চাপ দিয়ে মুখে বলুন..."
             }
             className={`w-full pl-10 sm:pl-12 pr-20 py-3.5 sm:py-4 rounded-2xl bg-white border-2 text-sm sm:text-base font-medium text-slate-900 placeholder-slate-400 shadow-lg focus:outline-none transition ${
               isListening
@@ -1034,7 +1034,7 @@ export default function VoterSearchDashboard({
             </span>
             {[
               { id: "name", label: "ভোটারের নাম" },
-              { id: "serial", label: "সিরিয়াল নং" },
+              { id: "serial", label: "সিরিয়াল নং" },
               { id: "father", label: "পিতা / স্বামী" },
               { id: "voterNo", label: "ভোটার নম্বর" },
               { id: "address", label: "ঠিকানা" },
@@ -1116,7 +1116,7 @@ export default function VoterSearchDashboard({
       {selectedUids.length > 0 && (
         <div className="sticky top-2 z-40 mt-4 rounded-2xl bg-emerald-950 text-white px-4 py-3 shadow-xl border border-emerald-600/60 flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs sm:text-sm font-extrabold text-amber-300">
-            ✓ {selectedUids.length} জন সিলেক্ট করা হয়েছে
+            ✓ {selectedUids.length} জন সিলেক্ট করা হয়েছে
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <button
@@ -1124,7 +1124,7 @@ export default function VoterSearchDashboard({
               onClick={handleBulkSerialGiven}
               className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold transition cursor-pointer"
             >
-              ✓ সিরিয়াল মার্ক
+              ✓ সিরিয়াল মার্ক
             </button>
             <button
               type="button"
@@ -1196,7 +1196,7 @@ export default function VoterSearchDashboard({
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5 mt-5 sm:mt-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 sm:gap-5 mt-5 sm:mt-6">
             {visibleResults.map(({ voter, isFuzzy }, idx) => {
               const uid = voter._uid || `${voter.voterNo}-${voter.serial}-${idx}`;
               const isCopied = copiedId === uid;
@@ -1241,7 +1241,7 @@ export default function VoterSearchDashboard({
                       </div>
                     )}
 
-                    {/* ১ম সারি: সিলেক্ট + সিরিয়াল + অ্যাকশন বাটন */}
+                    {/* ১ম সারি: সিলেক্ট + সিরিয়াল + অ্যাকশন বাটন */}
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 shrink-0">
                         <button
@@ -1363,7 +1363,7 @@ export default function VoterSearchDashboard({
                       </div>
                     </div>
 
-                    {/* ২য় সারি: পুরো নাম আলাদা লাইনে */}
+                    {/* ২য় সারি: পুরো নাম আলাদা লাইনে */}
                     <div className="mt-2.5">
                       <h3
                         className={`text-base sm:text-lg font-extrabold tracking-tight leading-snug text-slate-900 break-words transition-colors ${
@@ -1603,7 +1603,7 @@ export default function VoterSearchDashboard({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-3xl max-h-[88vh] overflow-hidden rounded-3xl bg-white border border-emerald-200 shadow-2xl flex flex-col"
+            className="w-full max-w-7xl max-h-[90vh] overflow-hidden rounded-3xl bg-white border border-emerald-200 shadow-2xl flex flex-col"
           >
             <div className="bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-800 px-5 py-4 text-white flex items-start justify-between gap-3">
               <div>
@@ -1819,7 +1819,7 @@ export default function VoterSearchDashboard({
                         প্রজন্ম ১ • পিতা ও মাতা
                       </p>
                       {parents.length > 0 ? (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2.5">
                           {parents.map((p, idx) => {
                             const pUid = p.voter._uid || `parent-${idx}`;
                             return renderNodeCard(
@@ -1847,7 +1847,7 @@ export default function VoterSearchDashboard({
                       <p className="text-center text-[11px] font-extrabold uppercase tracking-wider text-emerald-800 mb-2">
                         প্রজন্ম ২ • মূল ভোটার, স্বামী/স্ত্রী ও ভাই-বোন ({sameGen.length + 1} জন)
                       </p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2.5">
                         {renderNodeCard(
                           selectedFamilyRoot.voter,
                           selectedFamilyRoot.uid,
@@ -1879,7 +1879,7 @@ export default function VoterSearchDashboard({
                           <p className="text-center text-[11px] font-extrabold uppercase tracking-wider text-amber-800 mb-2">
                             প্রজন্ম ৩ • সন্তানগণ ({children.length} জন)
                           </p>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2.5">
                             {children.map((c, idx) => {
                               const cUid = c.voter._uid || `child-${idx}`;
                               return renderNodeCard(

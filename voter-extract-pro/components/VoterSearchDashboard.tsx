@@ -773,7 +773,7 @@ export default function VoterSearchDashboard({
     );
 
   return (
-    <div className="pt-4 sm:pt-7 w-full max-w-[1600px] mx-auto px-2 sm:px-4 lg:px-6">
+    <div className="pt-3 sm:pt-5 w-full max-w-none px-1.5 sm:px-3 lg:px-4 overflow-x-clip">
       {/* গাঢ় এমারেল্ড সবুজ কন্ট্রোল ও সার্চ প্যানেল */}
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-900 p-4 sm:p-6 text-white shadow-[0_18px_40px_-12px_rgba(6,78,59,0.45)] border border-emerald-700/60">
         <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-emerald-400/15 blur-2xl" />
@@ -1196,7 +1196,7 @@ export default function VoterSearchDashboard({
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 sm:gap-5 mt-5 sm:mt-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-4 mt-4 sm:mt-5">
             {visibleResults.map(({ voter, isFuzzy }, idx) => {
               const uid = voter._uid || `${voter.voterNo}-${voter.serial}-${idx}`;
               const isCopied = copiedId === uid;
@@ -1221,7 +1221,7 @@ export default function VoterSearchDashboard({
                 >
                   {/* কার্ডের উপরের রঙিন হেডার ব্যান্ড */}
                   <div
-                    className={`relative px-4 sm:px-5 pt-4 pb-3 border-b ${
+                    className={`relative px-3.5 sm:px-4 pt-3.5 pb-3 border-b ${
                       voter.isSerialGiven
                         ? "bg-gradient-to-r from-emerald-100/90 via-teal-50/80 to-emerald-50/60 border-emerald-200"
                         : voter.isStarred
@@ -1274,7 +1274,7 @@ export default function VoterSearchDashboard({
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
                           onClick={() => {
@@ -1332,7 +1332,7 @@ export default function VoterSearchDashboard({
                         <button
                           type="button"
                           onClick={() => handleCopy(voter, uid)}
-                          className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors duration-150 active:scale-95 cursor-pointer ${
+                          className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1.5 text-xs font-bold transition-colors duration-150 active:scale-95 cursor-pointer ${
                             isCopied
                               ? "border-emerald-700 bg-emerald-700 text-white"
                               : "border-emerald-200 bg-white text-emerald-800 hover:border-emerald-400 hover:bg-emerald-600 hover:text-white shadow-2xs"
@@ -1366,7 +1366,7 @@ export default function VoterSearchDashboard({
                     {/* ২য় সারি: পুরো নাম আলাদা লাইনে */}
                     <div className="mt-2.5">
                       <h3
-                        className={`text-base sm:text-lg font-extrabold tracking-tight leading-snug text-slate-900 break-words transition-colors ${
+                        className={`text-base font-extrabold tracking-tight leading-snug text-slate-900 break-words transition-colors ${
                           voter.isUncertain
                             ? "group-hover:text-orange-800"
                             : "group-hover:text-emerald-800"
@@ -1411,8 +1411,8 @@ export default function VoterSearchDashboard({
                   </div>
 
                   {/* কার্ডের বডি অংশ */}
-                  <div className="relative p-4 sm:p-5 space-y-2.5">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="relative p-3.5 sm:p-4 space-y-2">
+                    <div className="grid grid-cols-1 2xl:grid-cols-2 gap-2">
                       <div className="rounded-xl border border-slate-200/90 bg-[#f7faf8] px-3 py-2">
                         <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
                           <User className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
@@ -1462,7 +1462,7 @@ export default function VoterSearchDashboard({
                           voter.isUncertain ? "text-orange-600" : "text-emerald-700"
                         }`}
                       />
-                      <p className="text-slate-800 font-medium leading-relaxed">
+                      <p className="text-slate-800 font-medium leading-relaxed break-words">
                         <span className="text-slate-500 font-normal">ঠিকানা: </span>
                         {voter.address}
                       </p>
@@ -1599,11 +1599,11 @@ export default function VoterSearchDashboard({
       {selectedFamilyRoot && (
         <div
           onClick={() => setSelectedFamilyRootUid(null)}
-          className="fixed inset-0 z-50 bg-slate-900/65 flex items-center justify-center p-3 sm:p-6"
+          className="fixed inset-0 z-50 bg-slate-900/65 flex items-center justify-center p-2 sm:p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-7xl max-h-[90vh] overflow-hidden rounded-3xl bg-white border border-emerald-200 shadow-2xl flex flex-col"
+            className="w-full max-w-none max-h-[92vh] overflow-hidden rounded-3xl bg-white border border-emerald-200 shadow-2xl flex flex-col"
           >
             <div className="bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-800 px-5 py-4 text-white flex items-start justify-between gap-3">
               <div>
@@ -1628,7 +1628,7 @@ export default function VoterSearchDashboard({
               </button>
             </div>
 
-            <div className="p-4 sm:p-6 overflow-y-auto bg-gradient-to-b from-[#eef8f3] to-[#f8fcfa] space-y-2">
+            <div className="p-3 sm:p-5 overflow-y-auto bg-gradient-to-b from-[#eef8f3] to-[#f8fcfa] space-y-2">
               {(() => {
                 const parents = activeFamilyRelations.filter(
                   (r) => r.relation === "বাবা" || r.relation === "মা"
@@ -1771,7 +1771,7 @@ export default function VoterSearchDashboard({
                         </button>
                       </div>
 
-                      <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      <div className="mt-2.5 grid grid-cols-1 2xl:grid-cols-2 gap-1.5">
                         <div className="rounded-xl border border-slate-200/90 bg-[#f7faf8] px-2.5 py-1.5">
                           <span className="block text-[10px] font-semibold text-slate-500">
                             পিতা / স্বামী
@@ -1803,7 +1803,7 @@ export default function VoterSearchDashboard({
                       </div>
 
                       {v.address && (
-                        <div className="mt-2 rounded-xl border border-emerald-200/70 bg-emerald-50/60 px-2.5 py-1.5 text-[11px] text-slate-800 leading-relaxed">
+                        <div className="mt-2 rounded-xl border border-emerald-200/70 bg-emerald-50/60 px-2.5 py-1.5 text-[11px] text-slate-800 leading-relaxed break-words">
                           <span className="text-slate-500 font-normal">ঠিকানা: </span>
                           <span className="font-medium">{v.address}</span>
                         </div>

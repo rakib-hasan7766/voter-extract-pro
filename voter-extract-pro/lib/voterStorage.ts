@@ -140,6 +140,32 @@ export async function pushSingleAreaToCloud(area: AreaWorkspace): Promise<boolea
   }
 }
 
+export async function deleteAreaFromCloud(areaId: string): Promise<boolean> {
+  if (!isSupabaseConfigured()) return false;
+  const { url, anonKey } = getSupabaseConfig();
+
+  try {
+    const res = await fetch(
+      `${url}/rest/v1/area_voter_lists?area_id=eq.${encodeURIComponent(areaId)}`,
+      {
+        method: "DELETE",
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${anonKey}`,
+        },
+      }
+    );
+
+    if (!res.ok) {
+      console.error("Delete area from cloud failed:", await res.text());
+    }
+    return res.ok;
+  } catch (err) {
+    console.error("Delete area failed:", err);
+    return false;
+  }
+}
+
 export async function pullAllAreasFromCloud(): Promise<AreaWorkspace[] | null> {
   if (!isSupabaseConfigured()) return null;
   const { url, anonKey } = getSupabaseConfig();

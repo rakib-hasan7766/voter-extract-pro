@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Sparkles, AlertCircle, FileText, Loader2 } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import UploadZone from "@/components/UploadZone";
@@ -13,11 +13,14 @@ import {
   loadVoterSession,
   clearVoterSession,
 } from "@/lib/voterStorage";
+import { useIdleAutoLock } from "@/hooks/useIdleAutoLock";
+import { analyzeAreaDataQuality } from "@/lib/dataQuality";
 
 export type VoterWithSource = VoterRecord & {
   _uid?: string;
   sourceFile?: string;
   isStarred?: boolean;
+  isSerialGiven?: boolean;
 };
 
 const PIN_STORAGE_KEY = "voter_extract_app_pin";
@@ -40,6 +43,16 @@ export default function HomePage() {
   const [savedPin, setSavedPin] = useState<string | null>(null);
   const [isLocked, setIsLocked] = useState<boolean>(false);
   const [showPinModal, setShowPinModal] = useState<boolean>(false);
+
+  // ইনঅ্যাক্টিভ থাকলে অটো-লক (পিন সেট থাকলে)
+  useIdleAutoLock({
+    enabled: Boolean(savedPin) && !isLocked,
+    timeoutMs: 10 * 60 * 1000,
+    onLock: () => setIsLocked(true),
+  });
+
+  // ডাটা কোয়ালিটি সামারি (ডুপ্লিকেট ও মিসিং ফিল্ড)
+  const qualityReport = useMemo(() => analyzeAreaDataQuality(voters), [voters]);
 
   // ০. অফলাইন সাপোর্টের জন্য Service Worker রেজিস্টার করা
   useEffect(() => {
@@ -164,6 +177,7 @@ export default function HomePage() {
             _uid: `${currentFile.name}-${newVoter.voterNo}-${newVoter.serial}-${Date.now()}-${vIdx}`,
             sourceFile: currentFile.name,
             isStarred: false,
+            isSerialGiven: false,
           });
         });
 
@@ -293,17 +307,32 @@ export default function HomePage() {
             )}
 
             {(voters.length > 0 || loadedFiles.length > 0) && (
-              <VoterSearchDashboard
-                voters={voters}
-                loadedFiles={loadedFiles}
-                status={status}
-                activeFileLabel={activeFileLabel}
-                onAddMoreFiles={(files) => handleFilesProcess(files, true)}
-                onRemoveFile={handleRemoveFile}
-                onRemoveVoter={handleRemoveVoter}
-                onToggleStar={handleToggleStar}
-                onClear={handleClearAll}
-              />
+              <>
+                {(qualityReport.duplicates.length > 0 ||
+                  qualityReport.missingNameOrNo.length > 0) && (
+                  <div className="max-w-6xl mx-auto mt-5 mb-1 px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 text-xs font-semibold flex flex-wrap items-center gap-3">
+                    <span>ডাটা কোয়ালিটি:</span>
+                    {qualityReport.duplicates.length > 0 && (
+                      <span>ডুপ্লিকেট ভোটার নং: {qualityReport.duplicates.length} গ্রুপ</span>
+                    )}
+                    {qualityReport.missingNameOrNo.length > 0 && (
+                      <span>নাম/নং অসম্পূর্ণ: {qualityReport.missingNameOrNo.length} জন</span>
+                    )}
+                  </div>
+                )}
+
+                <VoterSearchDashboard
+                  voters={voters}
+                  loadedFiles={loadedFiles}
+                  status={status}
+                  activeFileLabel={activeFileLabel}
+                  onAddMoreFiles={(files) => handleFilesProcess(files, true)}
+                  onRemoveFile={handleRemoveFile}
+                  onRemoveVoter={handleRemoveVoter}
+                  onToggleStar={handleToggleStar}
+                  onClear={handleClearAll}
+                />
+              </>
             )}
 
             {rawText && voters.length === 0 && (

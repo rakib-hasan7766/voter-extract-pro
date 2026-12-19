@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useCallback } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -12,13 +12,16 @@ import {
   Database,
   Activity,
   Sparkles,
+  Check,
+  Loader2,
 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import AuditAnalyticsPanel from "@/components/AuditAnalyticsPanel";
 import ViewerPreviewNotice from "@/components/ViewerPreviewNotice";
 import PendingUsersPanel from "@/components/PendingUsersPanel";
-import { loadVoterSession } from "@/lib/voterStorage";
+import { loadVoterSession, pullAllAreasFromCloud, AreaWorkspace } from "@/lib/voterStorage";
+import type { AppRole } from "@/lib/rbac";
 
 const ADMIN_PIN = (process.env.NEXT_PUBLIC_ADMIN_PIN || "2026").trim();
 const ADMIN_SESSION_EXPIRY_KEY = "voter_extract_admin_expiry";
@@ -28,6 +31,15 @@ interface AreaMeta {
   name: string;
   voterCount: number;
   fileCount: number;
+}
+
+interface ManagedProfileRow {
+  id: string;
+  email: string;
+  full_name?: string | null;
+  role: AppRole;
+  assigned_area_ids: string[];
+  is_active: boolean;
 }
 
 export default function AdminAuditPage() {
@@ -42,6 +54,12 @@ export default function AdminAuditPage() {
   const [pinUnlocked, setPinUnlocked] = useState(false);
   const [areasMeta, setAreasMeta] = useState<AreaMeta[]>([]);
 
+  // ইউজারদের এলাকা বরাদ্দ ম্যানেজমেন্ট স্টেট
+  const [managedUsers, setManagedUsers] = useState<ManagedProfileRow[]>([]);
+  const [loadingUsers, setLoadingUsers] = useState(false);
+  const [savingUserId, setSavingUserId] = useState<string | null>(null);
+  const [assignmentNotice, setAssignmentNotice] = useState<string | null>(null);
+
   useEffect(() => {
     if (typeof window !== "undefined") {
       const rawExpiry = window.localStorage.getItem(ADMIN_SESSION_EXPIRY_KEY);
@@ -50,8 +68,23 @@ export default function AdminAuditPage() {
       }
     }
 
-    void loadVoterSession().then((saved) => {
-      if (!saved?.areas) return;
+    let mounted = true;
+    void (async () => {
+      const cloudAreas: AreaWorkspace[] | null = await pullAllAreasFromCloud();
+      if (mounted && cloudAreas && cloudAreas.length > 0) {
+        setAreasMeta(
+          cloudAreas.map((a) => ({
+            id: a.id,
+            name: a.name,
+            voterCount: a.voters?.length || 0,
+            fileCount: a.loadedFiles?.length || 0,
+          }))
+        );
+        return;
+      }
+
+      const saved = await loadVoterSession();
+      if (!mounted || !saved?.areas) return;
       setAreasMeta(
         saved.areas.map((a) => ({
           id: a.id,
@@ -60,13 +93,93 @@ export default function AdminAuditPage() {
           fileCount: a.loadedFiles?.length || 0,
         }))
       );
-    });
+    })();
+
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   const isSupabaseAdmin = profile?.role === "admin" && Boolean(profile?.is_active);
   const isViewer = profile?.role === "viewer" && !pinUnlocked;
   const hasAdminAccess = Boolean(isSupabaseAdmin || pinUnlocked);
   const hasAnyAccess = Boolean(hasAdminAccess || profile?.is_active);
+
+  const loadManagedUsers = useCallback(async () => {
+    if (!supabase || !hasAdminAccess) return;
+    setLoadingUsers(true);
+    try {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id, email, full_name, role, assigned_area_ids, is_active")
+        .order("email", { ascending: true });
+
+      if (!error && Array.isArray(data)) {
+        setManagedUsers(
+          data.map((row: any) => ({
+            id: String(row.id),
+            email: String(row.email || ""),
+            full_name: row.full_name ?? null,
+            role: (row.role as AppRole) || "viewer",
+            assigned_area_ids: Array.isArray(row.assigned_area_ids)
+              ? row.assigned_area_ids.map(String)
+              : [],
+            is_active: Boolean(row.is_active),
+          }))
+        );
+      }
+    } finally {
+      setLoadingUsers(false);
+    }
+  }, [hasAdminAccess]);
+
+  useEffect(() => {
+    if (hasAdminAccess) {
+      void loadManagedUsers();
+    }
+  }, [hasAdminAccess, loadManagedUsers]);
+
+  const persistUserAreas = async (userId: string, nextAreaIds: string[]) => {
+    if (!supabase) {
+      setAssignmentNotice("Supabase সংযুক্ত নেই।");
+      return;
+    }
+
+    const normalizedIds = Array.from(new Set(nextAreaIds));
+    setSavingUserId(userId);
+    setAssignmentNotice(null);
+
+    try {
+      const { error } = await supabase
+        .from("profiles")
+        .update({ assigned_area_ids: normalizedIds })
+        .eq("id", userId);
+
+      if (error) {
+        setAssignmentNotice(`এলাকা সেভ করা যায়নি: ${error.message}`);
+        return;
+      }
+
+      setManagedUsers((prev) =>
+        prev.map((u) => (u.id === userId ? { ...u, assigned_area_ids: normalizedIds } : u))
+      );
+      setAssignmentNotice(
+        normalizedIds.length === 0
+          ? "এলাকা বরাদ্দ ০ করা হয়েছে (কোনো এলাকা দেখা যাবে না)।"
+          : `${normalizedIds.length}টি এলাকা বরাদ্দ সেভ হয়েছে।`
+      );
+    } finally {
+      setSavingUserId(null);
+    }
+  };
+
+  const handleToggleUserArea = async (userRow: ManagedProfileRow, areaId: string) => {
+    const exists = userRow.assigned_area_ids.includes(areaId);
+    const nextIds = exists
+      ? userRow.assigned_area_ids.filter((id) => id !== areaId)
+      : [...userRow.assigned_area_ids, areaId];
+    await persistUserAreas(userRow.id, nextIds);
+  };
 
   const areaNamesById = useMemo(() => {
     const map: Record<string, string> = {};
@@ -335,6 +448,159 @@ export default function AdminAuditPage() {
               </div>
             ) : (
               <>
+                {hasAdminAccess && (
+                  <section className="rounded-3xl border border-emerald-200/90 bg-white/95 p-5 sm:p-6 shadow-sm space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-base sm:text-lg font-extrabold text-slate-950">
+                          ইউজার অনুযায়ী এলাকা বরাদ্দ (Area Access Control)
+                        </h2>
+                        <p className="text-xs text-slate-600">
+                          যেকোনো ইউজারকে ০টি, ১টি, ২টি বা সবগুলো এলাকা দেখার অনুমতি দিন। Admin সব এলাকা দেখতে পায়।
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void loadManagedUsers()}
+                        className="self-start sm:self-auto rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-900 hover:bg-emerald-100 transition cursor-pointer"
+                      >
+                        লিস্ট রিফ্রেশ
+                      </button>
+                    </div>
+
+                    {assignmentNotice && (
+                      <div className="rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-950">
+                        {assignmentNotice}
+                      </div>
+                    )}
+
+                    {loadingUsers ? (
+                      <div className="py-8 text-center text-xs font-bold text-slate-600 flex items-center justify-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin text-emerald-700" />
+                        <span>ইউজার ও এলাকার তালিকা লোড হচ্ছে...</span>
+                      </div>
+                    ) : managedUsers.length === 0 ? (
+                      <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 text-center text-xs font-semibold text-slate-600">
+                        কোনো প্রোফাইল পাওয়া যায়নি।
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {managedUsers.map((u) => {
+                          const isSaving = savingUserId === u.id;
+                          const isRowAdmin = u.role === "admin";
+                          const assignedCount = u.assigned_area_ids.length;
+
+                          return (
+                            <div
+                              key={u.id}
+                              className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 space-y-3"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-sm font-extrabold text-slate-950 truncate">
+                                      {u.full_name || u.email}
+                                    </span>
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-emerald-900 text-amber-300">
+                                      {u.role}
+                                    </span>
+                                    <span
+                                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                        u.is_active
+                                          ? "bg-emerald-100 text-emerald-900"
+                                          : "bg-amber-100 text-amber-900"
+                                      }`}
+                                    >
+                                      {u.is_active ? "Active" : "Pending"}
+                                    </span>
+                                  </div>
+                                  <p className="text-xs text-slate-500 truncate">{u.email}</p>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-xs font-bold text-slate-700 mr-1">
+                                    {isRowAdmin
+                                      ? "সব এলাকা"
+                                      : `বরাদ্দ: ${assignedCount}টি`}
+                                  </span>
+                                  {!isRowAdmin && areasMeta.length > 0 && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={isSaving}
+                                        onClick={() =>
+                                          void persistUserAreas(
+                                            u.id,
+                                            areasMeta.map((a) => a.id)
+                                          )
+                                        }
+                                        className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-extrabold text-emerald-900 hover:bg-emerald-50 cursor-pointer disabled:opacity-50"
+                                      >
+                                        সব দিন
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isSaving}
+                                        onClick={() => void persistUserAreas(u.id, [])}
+                                        className="rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-[11px] font-extrabold text-rose-700 hover:bg-rose-50 cursor-pointer disabled:opacity-50"
+                                      >
+                                        ০ করুন
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+
+                              {isRowAdmin ? (
+                                <p className="text-xs font-semibold text-emerald-800">
+                                  Admin রোলের জন্য আলাদা এলাকা সীমাবদ্ধতা নেই।
+                                </p>
+                              ) : areasMeta.length === 0 ? (
+                                <p className="text-xs text-slate-500">
+                                  ক্লাউডে এখনো কোনো এলাকা পাওয়া যায়নি।
+                                </p>
+                              ) : (
+                                <div className="flex flex-wrap gap-2">
+                                  {areasMeta.map((area) => {
+                                    const checked = u.assigned_area_ids.includes(area.id);
+                                    return (
+                                      <button
+                                        key={area.id}
+                                        type="button"
+                                        disabled={isSaving}
+                                        onClick={() => void handleToggleUserArea(u, area.id)}
+                                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer disabled:opacity-60 ${
+                                          checked
+                                            ? "border-emerald-700 bg-emerald-800 text-white shadow-xs"
+                                            : "border-slate-300 bg-white text-slate-700 hover:border-emerald-400"
+                                        }`}
+                                      >
+                                        <span
+                                          className={`h-4 w-4 rounded flex items-center justify-center border ${
+                                            checked
+                                              ? "border-amber-300 bg-amber-300 text-emerald-950"
+                                              : "border-slate-400 bg-white"
+                                          }`}
+                                        >
+                                          {checked && <Check className="h-3 w-3 stroke-[3]" />}
+                                        </span>
+                                        <span>{area.name}</span>
+                                        <span className="opacity-75 text-[10px]">
+                                          ({area.voterCount})
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                )}
+
                 {hasAdminAccess && <PendingUsersPanel />}
                 <AuditAnalyticsPanel
                   areaNamesById={areaNamesById}

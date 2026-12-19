@@ -25,7 +25,6 @@ import {
   pullAllAreasFromCloud,
   subscribeToAreaChanges,
 } from "@/lib/voterStorage";
-import { analyzeAreaDataQuality } from "@/lib/dataQuality";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { supabase } from "@/lib/supabaseClient";
 
@@ -96,8 +95,6 @@ export default function HomePage() {
   const voters = activeArea?.voters || [];
   const loadedFiles = activeArea?.loadedFiles || [];
   const rawText = activeArea?.rawText || "";
-
-  const qualityReport = useMemo(() => analyzeAreaDataQuality(voters), [voters]);
 
   useEffect(() => {
     let mounted = true;
@@ -727,20 +724,6 @@ export default function HomePage() {
                 <p className="font-medium">{error}</p>
               </div>
             )}
-
-            {(voters.length > 0 || loadedFiles.length > 0) &&
-              (qualityReport.duplicates.length > 0 ||
-                qualityReport.missingNameOrNo.length > 0) && (
-                <div className="max-w-6xl mx-auto mt-5 mb-1 px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 text-xs font-semibold flex flex-wrap items-center gap-3">
-                  <span>ডাটা কোয়ালিটি:</span>
-                  {qualityReport.duplicates.length > 0 && (
-                    <span>ডুপ্লিকেট ভোটার নং: {qualityReport.duplicates.length} গ্রুপ</span>
-                  )}
-                  {qualityReport.missingNameOrNo.length > 0 && (
-                    <span>নাম/নং অসম্পূর্ণ: {qualityReport.missingNameOrNo.length} জন</span>
-                  )}
-                </div>
-              )}
 
             {shouldShowSearchDashboard ? (
               <VoterSearchDashboard

@@ -87,11 +87,32 @@ export default function HomePage() {
   const [deletePinError, setDeletePinError] = useState<string | null>(null);
   const pendingDeleteActionRef = useRef<(() => void) | null>(null);
 
+  const isAdmin = profile?.role === "admin";
   const isViewer = profile?.role === "viewer";
 
+  const visibleAreas = useMemo(() => {
+    if (isAdmin) return areas;
+    const assigned = Array.isArray(profile?.assigned_area_ids)
+      ? profile.assigned_area_ids
+      : [];
+    if (assigned.length === 0) return [];
+    return areas.filter((a) => assigned.includes(a.id));
+  }, [areas, isAdmin, profile?.assigned_area_ids]);
+
+  const hasNoAssignedAreas =
+    Boolean(profile) && !isAdmin && visibleAreas.length === 0;
+
   const activeArea = useMemo(() => {
-    return areas.find((a) => a.id === activeAreaId) || areas[0];
-  }, [areas, activeAreaId]);
+    if (visibleAreas.length === 0) return undefined;
+    return visibleAreas.find((a) => a.id === activeAreaId) || visibleAreas[0];
+  }, [visibleAreas, activeAreaId]);
+
+  useEffect(() => {
+    if (visibleAreas.length === 0) return;
+    if (!visibleAreas.some((a) => a.id === activeAreaId)) {
+      setActiveAreaId(visibleAreas[0].id);
+    }
+  }, [visibleAreas, activeAreaId]);
 
   const voters = activeArea?.voters || [];
   const loadedFiles = activeArea?.loadedFiles || [];
@@ -605,7 +626,9 @@ export default function HomePage() {
   };
 
   const shouldShowSearchDashboard =
-    !showUploadBox && (voters.length > 0 || loadedFiles.length > 0 || areas.length > 1);
+    !showUploadBox &&
+    activeArea &&
+    (voters.length > 0 || loadedFiles.length > 0 || visibleAreas.length > 1);
 
   return (
     <div className="min-h-screen flex flex-col bg-gradient-to-br from-[#dff0e7] via-[#eaf5ef] to-[#d9ece3] text-slate-900 relative overflow-x-hidden selection:bg-emerald-700 selection:text-white">
@@ -727,13 +750,25 @@ export default function HomePage() {
               </div>
             )}
 
-            {shouldShowSearchDashboard ? (
+            {hasNoAssignedAreas ? (
+              <div className="max-w-xl mx-auto mt-14 rounded-3xl border border-amber-300 bg-white/95 p-8 text-center shadow-sm space-y-3">
+                <div className="mx-auto h-12 w-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                  <Lock className="h-6 w-6" />
+                </div>
+                <h2 className="text-lg font-extrabold text-slate-900">
+                  কোনো এলাকা বরাদ্দ করা হয়নি
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  আপনার অ্যাকাউন্টে এখনো কোনো এলাকা বরাদ্দ করা হয়নি। অ্যাডমিনের সাথে যোগাযোগ করুন।
+                </p>
+              </div>
+            ) : shouldShowSearchDashboard && activeArea ? (
               <VoterSearchDashboard
                 voters={voters}
                 loadedFiles={loadedFiles}
                 status={status}
                 activeFileLabel={activeFileLabel}
-                areas={areas}
+                areas={visibleAreas}
                 activeAreaId={activeArea.id}
                 isViewer={isViewer}
                 viewerPreviewLimit={VIEWER_PREVIEW_LIMIT}

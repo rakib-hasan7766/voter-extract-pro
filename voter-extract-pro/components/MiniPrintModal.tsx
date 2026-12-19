@@ -13,6 +13,7 @@ import {
   Maximize2,
   ChevronLeft,
   ChevronRight,
+  Palette,
 } from "lucide-react";
 import { VoterWithSource } from "@/app/page";
 
@@ -36,12 +37,19 @@ type PrintPresetSize =
   | "a5"
   | "a4";
 
+type ReadyDesignId =
+  | "classic-frame"
+  | "corner-bracket"
+  | "royal-double"
+  | "dashed-slip"
+  | "dark-ribbon"
+  | "minimal-clean";
+
 interface PrintFieldOptions {
   serial: boolean;
   fatherOrHusband: boolean;
   motherName: boolean;
   address: boolean;
-  note: boolean;
 }
 
 interface PrintSizeConfig {
@@ -53,6 +61,16 @@ interface PrintSizeConfig {
   previewWidthPx: number;
   previewMinHeightPx: number;
   scaleFactor: number;
+}
+
+interface ReadyDesignConfig {
+  id: ReadyDesignId;
+  label: string;
+  shortDesc: string;
+  pillBg: string;
+  pillText: string;
+  frameStyle: "classic" | "corner" | "royal" | "dashed" | "ribbon" | "minimal";
+  bannerStyle: "double" | "dashed" | "solid" | "pill";
 }
 
 const PRINT_SIZE_OPTIONS: PrintSizeConfig[] = [
@@ -68,6 +86,63 @@ const PRINT_SIZE_OPTIONS: PrintSizeConfig[] = [
   { id: "a4", label: "A4 সাইজ স্লিপ", paperCssSize: "A4 portrait", contentWidthMm: 185, minHeightMm: 260, previewWidthPx: 348, previewMinHeightPx: 480, scaleFactor: 1.18 },
 ];
 
+const READY_DESIGNS: ReadyDesignConfig[] = [
+  {
+    id: "corner-bracket",
+    label: "কর্নার ব্র্যাকেট",
+    shortDesc: "৪ কোণায় বোল্ড ফ্রেম",
+    pillBg: "#000000",
+    pillText: "#ffffff",
+    frameStyle: "corner",
+    bannerStyle: "double",
+  },
+  {
+    id: "classic-frame",
+    label: "ক্লাসিক ফ্রেম",
+    shortDesc: "ডাবল লাইন বর্ডার",
+    pillBg: "#064e3b",
+    pillText: "#ffffff",
+    frameStyle: "classic",
+    bannerStyle: "solid",
+  },
+  {
+    id: "royal-double",
+    label: "রয়্যাল ডাবল",
+    shortDesc: "অভিজাত ইনার ফ্রেম",
+    pillBg: "#111827",
+    pillText: "#fef3c7",
+    frameStyle: "royal",
+    bannerStyle: "double",
+  },
+  {
+    id: "dark-ribbon",
+    label: "ডার্ক রিবন",
+    shortDesc: "হেডার ও ফুটার ব্যান্ড",
+    pillBg: "#0f172a",
+    pillText: "#ffffff",
+    frameStyle: "ribbon",
+    bannerStyle: "pill",
+  },
+  {
+    id: "dashed-slip",
+    label: "ড্যাশড স্লিপ",
+    shortDesc: "কাটিং লাইন স্টাইল",
+    pillBg: "#000000",
+    pillText: "#ffffff",
+    frameStyle: "dashed",
+    bannerStyle: "dashed",
+  },
+  {
+    id: "minimal-clean",
+    label: "মিনিমাল ক্লিন",
+    shortDesc: "হালকা পরিচ্ছন্ন বর্ডার",
+    pillBg: "#1f2937",
+    pillText: "#ffffff",
+    frameStyle: "minimal",
+    bannerStyle: "dashed",
+  },
+];
+
 const WATERMARK_STORAGE_KEY = "voter_mini_print_marka_logo_v1";
 const WATERMARK_OPACITY_STORAGE_KEY = "voter_mini_print_marka_opacity_v1";
 const WATERMARK_SCALE_STORAGE_KEY = "voter_mini_print_marka_scale_v1";
@@ -75,13 +150,14 @@ const CUSTOM_BANNER_STORAGE_KEY = "voter_mini_print_custom_banner_v1";
 const CUSTOM_BANNER_ENABLED_KEY = "voter_mini_print_custom_banner_enabled_v1";
 const PRINT_SIZE_STORAGE_KEY = "voter_mini_print_preset_size_v1";
 const SLIP_SCALE_STORAGE_KEY = "voter_mini_print_slip_scale_v1";
+const READY_DESIGN_STORAGE_KEY = "voter_mini_print_ready_design_v1";
 
-const SLIP_FONT_FAMILY = '"Hind Siliguri", "Tiro Bangla", "Noto Sans Bengali", Georgia, serif';
+const SLIP_FONT_FAMILY =
+  '"Hind Siliguri", "Tiro Bangla", "Noto Sans Bengali", Georgia, serif';
 
 export default function MiniPrintModal({
   voter,
   voters,
-  notesByUid,
   onClose,
 }: MiniPrintModalProps) {
   const slipList = useMemo<VoterWithSource[]>(() => {
@@ -92,9 +168,12 @@ export default function MiniPrintModal({
   const [activeIndex, setActiveIndex] = useState<number>(0);
   const currentVoter = slipList[activeIndex] || voter;
 
+  const [selectedDesign, setSelectedDesign] =
+    useState<ReadyDesignId>("corner-bracket");
   const [selectedSize, setSelectedSize] = useState<PrintPresetSize>("2x1-58mm");
   const [slipScale, setSlipScale] = useState<number>(1);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+  const [isSharingJpg, setIsSharingJpg] = useState<boolean>(false);
   const [watermarkUrl, setWatermarkUrl] = useState<string | null>(null);
   const [watermarkOpacity, setWatermarkOpacity] = useState<number>(0.15);
   const [watermarkScale, setWatermarkScale] = useState<number>(1);
@@ -110,7 +189,6 @@ export default function MiniPrintModal({
     fatherOrHusband: true,
     motherName: true,
     address: true,
-    note: true,
   });
 
   useEffect(() => {
@@ -120,6 +198,10 @@ export default function MiniPrintModal({
   useEffect(() => {
     if (typeof window === "undefined") return;
 
+    const savedDesign = window.localStorage.getItem(READY_DESIGN_STORAGE_KEY);
+    if (savedDesign && READY_DESIGNS.some((d) => d.id === savedDesign)) {
+      setSelectedDesign(savedDesign as ReadyDesignId);
+    }
     const savedSize = window.localStorage.getItem(PRINT_SIZE_STORAGE_KEY);
     if (savedSize && PRINT_SIZE_OPTIONS.some((item) => item.id === savedSize)) {
       setSelectedSize(savedSize as PrintPresetSize);
@@ -137,7 +219,11 @@ export default function MiniPrintModal({
     const savedLogoScale = window.localStorage.getItem(WATERMARK_SCALE_STORAGE_KEY);
     if (savedLogoScale !== null) {
       const parsedLogoScale = Number(savedLogoScale);
-      if (!Number.isNaN(parsedLogoScale) && parsedLogoScale >= 0.4 && parsedLogoScale <= 1.5) {
+      if (
+        !Number.isNaN(parsedLogoScale) &&
+        parsedLogoScale >= 0.4 &&
+        parsedLogoScale <= 1.5
+      ) {
         setWatermarkScale(parsedLogoScale);
       }
     }
@@ -155,8 +241,15 @@ export default function MiniPrintModal({
     if (savedEnabled !== null) setIsBannerEnabled(savedEnabled === "true");
   }, []);
 
+  const activeDesign = useMemo(
+    () => READY_DESIGNS.find((d) => d.id === selectedDesign) || READY_DESIGNS[0],
+    [selectedDesign]
+  );
+
   const activeSizeConfig = useMemo(
-    () => PRINT_SIZE_OPTIONS.find((item) => item.id === selectedSize) || PRINT_SIZE_OPTIONS[0],
+    () =>
+      PRINT_SIZE_OPTIONS.find((item) => item.id === selectedSize) ||
+      PRINT_SIZE_OPTIONS[0],
     [selectedSize]
   );
 
@@ -164,6 +257,15 @@ export default function MiniPrintModal({
     () => Number((slipScale * activeSizeConfig.scaleFactor).toFixed(2)),
     [slipScale, activeSizeConfig.scaleFactor]
   );
+
+  const handleDesignChange = (nextDesign: ReadyDesignId) => {
+    setSelectedDesign(nextDesign);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(READY_DESIGN_STORAGE_KEY, nextDesign);
+      } catch {}
+    }
+  };
 
   const handleSizeChange = (nextSize: PrintPresetSize) => {
     setSelectedSize(nextSize);
@@ -287,19 +389,78 @@ export default function MiniPrintModal({
     if (fields.address && targetVoter.address) {
       rows.push({ icon: "▪", label: "ঠিকানা", value: targetVoter.address });
     }
-
-    const uid = targetVoter._uid || `${targetVoter.voterNo}-${targetVoter.serial}`;
-    const noteText = notesByUid?.[uid];
-    if (fields.note && noteText) {
-      rows.push({ icon: "▪", label: "নোট", value: noteText });
-    }
     return rows;
   };
 
   const slipRows = useMemo(
     () => buildRowsForVoter(currentVoter),
-    [currentVoter, fields, notesByUid]
+    [currentVoter, fields]
   );
+
+  const getDesignCss = (design: ReadyDesignConfig, s: number) => {
+    const frameMap: Record<ReadyDesignConfig["frameStyle"], string> = {
+      corner:
+        "border: 1.2px solid #000; border-radius: 12px; padding: 3.6mm 3mm; box-shadow: inset 0 0 0 1.4px #fff, inset 0 0 0 2.2px #000;",
+      classic:
+        "border: 2px solid #064e3b; border-radius: 10px; padding: 3.6mm 3mm; box-shadow: inset 0 0 0 1.5px #fff, inset 0 0 0 3px #064e3b;",
+      royal:
+        "border: 2px double #111827; border-radius: 12px; padding: 3.6mm 3mm;",
+      ribbon:
+        "border: 1.5px solid #0f172a; border-radius: 8px; padding: 3.6mm 3mm;",
+      dashed:
+        "border: 1.8px dashed #000; border-radius: 10px; padding: 3.6mm 3mm;",
+      minimal:
+        "border: 1px solid #374151; border-radius: 12px; padding: 3.6mm 3mm;",
+    };
+
+    const bannerMap: Record<ReadyDesignConfig["bannerStyle"], string> = {
+      double:
+        "border-top: 1.5px double #000; border-bottom: 1.5px double #000; border-radius: 0;",
+      solid:
+        "border-top: 1.5px solid #064e3b; border-bottom: 1.5px solid #064e3b; border-radius: 0;",
+      dashed:
+        "border-top: 1.5px dashed #000; border-bottom: 1.5px dashed #000; border-radius: 0;",
+      pill: "background: #0f172a; color: #fff; border-radius: 999px;",
+    };
+
+    return `
+      .slip-inner {
+        position: relative;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        ${frameMap[design.frameStyle]}
+      }
+      .title-pill {
+        position: relative;
+        z-index: 1;
+        display: inline-block;
+        max-width: 78%;
+        background: ${design.pillBg};
+        color: ${design.pillText};
+        font-family: "Tiro Bangla", "Hind Siliguri", serif;
+        font-size: ${(11.2 * s).toFixed(1)}px;
+        font-weight: 700;
+        padding: ${(2.2 * s).toFixed(1)}px ${(12 * s).toFixed(1)}px;
+        border-radius: 9999px;
+        line-height: 1.2;
+        white-space: nowrap;
+      }
+      .banner-row {
+        margin-top: ${(4 * s).toFixed(1)}px;
+        padding: ${(3.2 * s).toFixed(1)}px ${(6 * s).toFixed(1)}px;
+        ${bannerMap[design.bannerStyle]}
+        text-align: center;
+        font-family: "Tiro Bangla", "Hind Siliguri", serif;
+        font-size: ${(9.6 * s).toFixed(1)}px;
+        font-weight: 700;
+        font-style: italic;
+        letter-spacing: 0.3px;
+        line-height: 1.28;
+      }
+    `;
+  };
 
   const handleCustomPrint = () => {
     const printWidthMm = activeSizeConfig.contentWidthMm;
@@ -312,17 +473,18 @@ export default function MiniPrintModal({
       ? `<img src="${watermarkUrl}" alt="Watermark" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);max-width:${maxLogoWPercent}%;max-height:${maxLogoHPercent}%;opacity:${watermarkOpacity};pointer-events:none;z-index:0;" />`
       : "";
 
+    const cornerNodes =
+      activeDesign.frameStyle === "corner"
+        ? `<span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>`
+        : "";
+
     const slipsMarkup = slipList
       .map((itemVoter, idx) => {
         const rows = buildRowsForVoter(itemVoter);
-
         return `
           <div class="slip-page ${idx > 0 ? "page-break" : ""}" style="min-height:${minHeightMm}mm;">
             <div class="slip-inner">
-              <span class="corner tl"></span>
-              <span class="corner tr"></span>
-              <span class="corner bl"></span>
-              <span class="corner br"></span>
+              ${cornerNodes}
               <div class="title-wrap">
                 <div class="title-pill">ভোটার তথ্য স্লিপ</div>
               </div>
@@ -370,7 +532,7 @@ export default function MiniPrintModal({
           .slip-page { margin-top: 2.5mm; margin-bottom: 4.5mm; break-inside: avoid; page-break-inside: avoid; }
           .slip-page:first-child { margin-top: 1mm; }
           .page-break { page-break-before: always; break-before: page; }
-          .slip-inner { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: space-between; border: 1.2px solid #000; border-radius: 12px; padding: 3.6mm 3mm; box-shadow: inset 0 0 0 1.4px #fff, inset 0 0 0 2.2px #000; }
+          ${getDesignCss(activeDesign, s)}
           .corner { position: absolute; width: 5.5mm; height: 5.5mm; border-color: #000; border-style: solid; pointer-events: none; }
           .corner.tl { top: -1.5px; left: -1.5px; border-width: 3px 0 0 3px; border-top-left-radius: 12px; }
           .corner.tr { top: -1.5px; right: -1.5px; border-width: 3px 3px 0 0; border-top-right-radius: 12px; }
@@ -378,14 +540,12 @@ export default function MiniPrintModal({
           .corner.br { bottom: -1.5px; right: -1.5px; border-width: 0 3px 3px 0; border-bottom-right-radius: 12px; }
           .title-wrap { position: relative; text-align: center; }
           .title-wrap::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid #000; z-index: 0; }
-          .title-pill { position: relative; z-index: 1; display: inline-block; max-width: 78%; background: #000; color: #fff; font-family: "Tiro Bangla", "Hind Siliguri", serif; font-size: ${(11.2 * s).toFixed(1)}px; font-weight: 700; padding: ${(2.2 * s).toFixed(1)}px ${(12 * s).toFixed(1)}px; border-radius: 9999px; line-height: 1.2; white-space: nowrap; }
           .middle-watermark-zone { position: relative; margin-top: ${(4.5 * s).toFixed(1)}px; padding: ${(1.5 * s).toFixed(1)}px 0; overflow: hidden; flex: 1; }
           .info-table { position: relative; z-index: 1; width: 100%; border-collapse: collapse; }
           .info-table td { vertical-align: top; padding: ${(1.8 * s).toFixed(1)}px 0.5px; font-size: ${(9.9 * s).toFixed(1)}px; line-height: 1.3; }
           .lbl-cell { width: 34%; font-weight: 600; white-space: nowrap; }
           .col-cell { width: 3%; font-weight: 700; text-align: center; padding-right: 1px; }
           .val-cell { width: 63%; font-weight: 700; overflow-wrap: anywhere; }
-          .banner-row { margin-top: ${(4 * s).toFixed(1)}px; padding: ${(3.2 * s).toFixed(1)}px ${(6 * s).toFixed(1)}px; border-top: 1.5px double #000; border-bottom: 1.5px double #000; text-align: center; font-family: "Tiro Bangla", "Hind Siliguri", serif; font-size: ${(9.6 * s).toFixed(1)}px; font-weight: 700; font-style: italic; letter-spacing: 0.3px; line-height: 1.28; }
           .slip-footer { margin-top: ${(3 * s).toFixed(1)}px; text-align: center; font-family: "Tiro Bangla", Georgia, serif; font-style: italic; font-weight: 700; font-size: ${(8.8 * s).toFixed(1)}px; letter-spacing: 0.14em; color: #000; }
         </style>
       </head>
@@ -403,28 +563,176 @@ export default function MiniPrintModal({
     printWindow.document.close();
   };
 
-  const handleSharePrint = async () => {
-    const textToShare = [
-      "ভোটার তথ্য স্লিপ",
-      ...slipRows.map((item) => `${item.label} : ${item.value}`),
-      ...(activeBanner ? [activeBanner] : []),
-      "Developed by Rakib Hasan",
-    ].join("\n");
+  const loadImage = (src: string): Promise<HTMLImageElement | null> =>
+    new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
 
+  const buildJpgBlob = async (): Promise<Blob | null> => {
+    if (typeof document === "undefined") return null;
+
+    const width = Math.max(480, Math.round(activeSizeConfig.previewWidthPx * 2.2));
+    const pad = 28;
+    const innerW = width - pad * 2;
+    const lineH = 38;
+    const rowsH = slipRows.length * lineH + 24;
+    const bannerH = activeBanner ? 64 : 0;
+    const height = Math.max(
+      Math.round(activeSizeConfig.previewMinHeightPx * 2.2),
+      pad * 2 + 86 + rowsH + bannerH + 56
+    );
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.strokeStyle =
+      activeDesign.frameStyle === "classic" ? "#064e3b" : "#111827";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(14, 14, width - 28, height - 28);
+
+    if (activeDesign.frameStyle === "corner") {
+      ctx.lineWidth = 8;
+      const cLen = 36;
+      ctx.beginPath();
+      ctx.moveTo(14, 14 + cLen);
+      ctx.lineTo(14, 14);
+      ctx.lineTo(14 + cLen, 14);
+      ctx.moveTo(width - 14 - cLen, 14);
+      ctx.lineTo(width - 14, 14);
+      ctx.lineTo(width - 14, 14 + cLen);
+      ctx.moveTo(14, height - 14 - cLen);
+      ctx.lineTo(14, height - 14);
+      ctx.lineTo(14 + cLen, height - 14);
+      ctx.moveTo(width - 14 - cLen, height - 14);
+      ctx.lineTo(width - 14, height - 14);
+      ctx.lineTo(width - 14, height - 14 - cLen);
+      ctx.stroke();
+    }
+
+    const pillW = Math.min(innerW * 0.72, 340);
+    const pillH = 48;
+    const pillX = (width - pillW) / 2;
+    const pillY = pad + 8;
+
+    ctx.fillStyle = activeDesign.pillBg;
+    ctx.beginPath();
+    ctx.roundRect(pillX, pillY, pillW, pillH, 24);
+    ctx.fill();
+
+    ctx.fillStyle = activeDesign.pillText;
+    ctx.font = 'bold 24px "Hind Siliguri", sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("ভোটার তথ্য স্লিপ", width / 2, pillY + pillH / 2 + 1);
+
+    const bodyTop = pillY + pillH + 28;
+    if (watermarkUrl) {
+      const logo = await loadImage(watermarkUrl);
+      if (logo) {
+        const maxW = innerW * 0.55 * watermarkScale;
+        const maxH = rowsH * 0.85 * watermarkScale;
+        const r = Math.min(maxW / logo.width, maxH / logo.height);
+        const dw = logo.width * r;
+        const dh = logo.height * r;
+        ctx.save();
+        ctx.globalAlpha = watermarkOpacity;
+        ctx.drawImage(logo, (width - dw) / 2, bodyTop + (rowsH - dh) / 2, dw, dh);
+        ctx.restore();
+      }
+    }
+
+    ctx.textBaseline = "top";
+    ctx.fillStyle = "#000000";
+    slipRows.forEach((row, i) => {
+      const y = bodyTop + i * lineH;
+      ctx.textAlign = "left";
+      ctx.font = '600 22px "Hind Siliguri", sans-serif';
+      ctx.fillText(`${row.icon} ${row.label}`, pad + 12, y);
+      ctx.fillText(":", pad + 195, y);
+      ctx.font = '700 22px "Hind Siliguri", sans-serif';
+      ctx.fillText(row.value, pad + 216, y, innerW - 228);
+    });
+
+    if (activeBanner) {
+      const by = height - pad - 72;
+      ctx.strokeStyle = "#111827";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(pad + 12, by);
+      ctx.lineTo(width - pad - 12, by);
+      ctx.moveTo(pad + 12, by + 44);
+      ctx.lineTo(width - pad - 12, by + 44);
+      ctx.stroke();
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = 'italic bold 21px "Hind Siliguri", sans-serif';
+      ctx.fillText(activeBanner, width / 2, by + 22, innerW - 24);
+    }
+
+    ctx.fillStyle = "#064e3b";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = 'italic bold 18px "Hind Siliguri", Georgia, serif';
+    ctx.fillText("Developed by Rakib Hasan", width / 2, height - pad - 8);
+
+    return await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.92)
+    );
+  };
+
+  const handleShareJpg = async () => {
+    setShareFeedback(null);
+    setIsSharingJpg(true);
     try {
-      if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
-        await navigator.share({
-          title: `ভোটার তথ্য স্লিপ - ${currentVoter.name || ""}`,
-          text: textToShare,
-        });
-        setShareFeedback("শেয়ার মেনু ওপেন হয়েছে।");
+      const blob = await buildJpgBlob();
+      if (!blob) {
+        setShareFeedback("JPG ছবি তৈরি করা যায়নি।");
         return;
       }
-      if (typeof navigator !== "undefined" && navigator.clipboard) {
-        await navigator.clipboard.writeText(textToShare);
-        setShareFeedback("স্লিপের তথ্য কপি হয়েছে।");
+
+      const safeName = (currentVoter.name || "voter").replace(
+        /[^\w\u0980-\u09FF-]+/g,
+        "_"
+      );
+      const jpgFile = new File(
+        [blob],
+        `${safeName}_${selectedDesign}_slip.jpg`,
+        { type: "image/jpeg" }
+      );
+
+      if (
+        typeof navigator !== "undefined" &&
+        typeof navigator.share === "function" &&
+        (!navigator.canShare || navigator.canShare({ files: [jpgFile] }))
+      ) {
+        await navigator.share({ files: [jpgFile] });
+        setShareFeedback("JPG ছবি শেয়ার মেনুতে পাঠানো হয়েছে।");
+        return;
       }
-    } catch {}
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${safeName}_${selectedDesign}_slip.jpg`;
+      link.click();
+      URL.revokeObjectURL(url);
+      setShareFeedback("JPG ছবি ডাউনলোড হয়েছে।");
+    } catch {
+      // শেয়ার বাতিল হলে নীরব
+    } finally {
+      setIsSharingJpg(false);
+    }
   };
 
   const fieldChips: { key: keyof PrintFieldOptions; label: string }[] = [
@@ -432,13 +740,24 @@ export default function MiniPrintModal({
     { key: "fatherOrHusband", label: "পিতা/স্বামী" },
     { key: "motherName", label: "মাতার নাম" },
     { key: "address", label: "ঠিকানা" },
-    { key: "note", label: "নোট" },
   ];
 
   const previewWidthPx = Math.round(activeSizeConfig.previewWidthPx * slipScale);
-  const previewMinHeightPx = Math.round(activeSizeConfig.previewMinHeightPx * slipScale);
+  const previewMinHeightPx = Math.round(
+    activeSizeConfig.previewMinHeightPx * slipScale
+  );
   const previewLogoMaxH = Math.min(95, Math.round(80 * watermarkScale));
   const previewLogoMaxW = Math.min(95, Math.round(68 * watermarkScale));
+
+  const previewFrameClasses: Record<ReadyDesignConfig["frameStyle"], string> = {
+    corner: "border border-black ring-1 ring-inset ring-black/70 rounded-2xl",
+    classic:
+      "border-2 border-emerald-900 ring-2 ring-inset ring-emerald-900/70 rounded-xl",
+    royal: "border-4 border-double border-slate-900 rounded-2xl",
+    ribbon: "border-2 border-slate-900 rounded-lg",
+    dashed: "border-2 border-dashed border-black rounded-xl",
+    minimal: "border border-slate-600 rounded-2xl",
+  };
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-3 sm:p-4">
@@ -449,7 +768,7 @@ export default function MiniPrintModal({
             <span>
               {slipList.length > 1
                 ? `Selected Mini Print (${slipList.length} জন)`
-                : "Custom & Share Mini Print"}
+                : "Custom & JPG Share Print"}
             </span>
           </div>
           <button
@@ -487,6 +806,40 @@ export default function MiniPrintModal({
             </button>
           </div>
         )}
+
+        {/* ৬টি রেডি ডিজাইন সিলেক্টর */}
+        <div className="mb-4 rounded-2xl border border-emerald-200/80 bg-white p-3">
+          <div className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-950 mb-2">
+            <Palette className="h-3.5 w-3.5 text-emerald-700" />
+            <span>রেডি ডিজাইন (৬টি টেমপ্লেট):</span>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {READY_DESIGNS.map((design) => {
+              const active = design.id === selectedDesign;
+              return (
+                <button
+                  key={design.id}
+                  type="button"
+                  onClick={() => handleDesignChange(design.id)}
+                  className={`text-left rounded-xl border px-2.5 py-2 transition cursor-pointer ${
+                    active
+                      ? "border-emerald-800 bg-emerald-900 text-white shadow-xs"
+                      : "border-slate-200 bg-slate-50/70 text-slate-800 hover:bg-emerald-50"
+                  }`}
+                >
+                  <div className="text-xs font-extrabold truncate">{design.label}</div>
+                  <div
+                    className={`text-[10px] truncate ${
+                      active ? "text-emerald-200" : "text-slate-500"
+                    }`}
+                  >
+                    {design.shortDesc}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         <div className="mb-4 rounded-2xl border border-emerald-200/80 bg-emerald-50/45 p-3">
           <label
@@ -639,6 +992,7 @@ export default function MiniPrintModal({
           })}
         </div>
 
+        {/* লাইভ প্রিভিউ */}
         <div className="mb-4 rounded-2xl border border-emerald-200/80 bg-slate-100/80 p-3.5 flex justify-center overflow-x-auto">
           <div
             style={{
@@ -646,20 +1000,29 @@ export default function MiniPrintModal({
               minHeight: `${previewMinHeightPx}px`,
               fontFamily: SLIP_FONT_FAMILY,
             }}
-            className="relative shrink-0 bg-white text-black border border-black rounded-2xl p-3 shadow-sm ring-1 ring-inset ring-black/70 flex flex-col justify-between transition-all"
+            className={`relative shrink-0 bg-white text-black p-3 shadow-sm flex flex-col justify-between transition-all ${
+              previewFrameClasses[activeDesign.frameStyle]
+            }`}
           >
-            {/* চার কোণের ডাবল ব্র্যাকেট বর্ডার */}
-            <span className="pointer-events-none absolute -top-[2px] -left-[2px] h-5 w-5 rounded-tl-2xl border-t-[3px] border-l-[3px] border-emerald-900" />
-            <span className="pointer-events-none absolute -top-[2px] -right-[2px] h-5 w-5 rounded-tr-2xl border-t-[3px] border-r-[3px] border-emerald-900" />
-            <span className="pointer-events-none absolute -bottom-[2px] -left-[2px] h-5 w-5 rounded-bl-2xl border-b-[3px] border-l-[3px] border-emerald-900" />
-            <span className="pointer-events-none absolute -bottom-[2px] -right-[2px] h-5 w-5 rounded-br-2xl border-b-[3px] border-r-[3px] border-emerald-900" />
+            {activeDesign.frameStyle === "corner" && (
+              <>
+                <span className="pointer-events-none absolute -top-[2px] -left-[2px] h-5 w-5 rounded-tl-2xl border-t-[3px] border-l-[3px] border-emerald-900" />
+                <span className="pointer-events-none absolute -top-[2px] -right-[2px] h-5 w-5 rounded-tr-2xl border-t-[3px] border-r-[3px] border-emerald-900" />
+                <span className="pointer-events-none absolute -bottom-[2px] -left-[2px] h-5 w-5 rounded-bl-2xl border-b-[3px] border-l-[3px] border-emerald-900" />
+                <span className="pointer-events-none absolute -bottom-[2px] -right-[2px] h-5 w-5 rounded-br-2xl border-b-[3px] border-r-[3px] border-emerald-900" />
+              </>
+            )}
 
             <div className="relative z-10">
               <div className="relative text-center flex items-center justify-center">
                 <span className="pointer-events-none absolute inset-x-0 top-1/2 h-[1px] bg-black/40" />
                 <span
-                  style={{ fontSize: `${Math.max(12, Math.round(14 * slipScale))}px` }}
-                  className="relative z-10 inline-block max-w-[78%] rounded-full bg-black text-white font-black py-1 px-4 leading-tight whitespace-nowrap"
+                  style={{
+                    background: activeDesign.pillBg,
+                    color: activeDesign.pillText,
+                    fontSize: `${Math.max(12, Math.round(14 * slipScale))}px`,
+                  }}
+                  className="relative z-10 inline-block max-w-[78%] rounded-full font-black py-1 px-4 leading-tight whitespace-nowrap"
                 >
                   ভোটার তথ্য স্লিপ
                 </span>
@@ -692,7 +1055,9 @@ export default function MiniPrintModal({
                       </span>
                       <span className="font-bold text-center text-black">:</span>
                       <span
-                        style={{ fontSize: `${Math.max(10, Math.round(11.2 * slipScale))}px` }}
+                        style={{
+                          fontSize: `${Math.max(10, Math.round(11.2 * slipScale))}px`,
+                        }}
                         className="font-bold text-black break-words"
                       >
                         {row.value}
@@ -710,7 +1075,15 @@ export default function MiniPrintModal({
                     fontFamily: '"Tiro Bangla", "Hind Siliguri", serif',
                     fontSize: `${Math.max(10, Math.round(11.2 * slipScale))}px`,
                   }}
-                  className="mt-2 py-1.5 px-2.5 border-y-2 border-double border-black text-center font-bold italic tracking-wide text-slate-950 leading-snug"
+                  className={`mt-2 py-1.5 px-2.5 text-center font-bold italic tracking-wide leading-snug ${
+                    activeDesign.bannerStyle === "pill"
+                      ? "bg-slate-900 text-white rounded-full"
+                      : activeDesign.bannerStyle === "dashed"
+                      ? "border-y border-dashed border-black text-slate-950"
+                      : activeDesign.bannerStyle === "solid"
+                      ? "border-y-[1.5px] border-emerald-900 text-emerald-950"
+                      : "border-y-2 border-double border-black text-slate-950"
+                  }`}
                 >
                   {activeBanner}
                 </div>
@@ -737,11 +1110,12 @@ export default function MiniPrintModal({
         <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
-            onClick={handleSharePrint}
-            className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-emerald-700 bg-emerald-50 hover:bg-emerald-100 py-2.5 text-xs font-extrabold text-emerald-900 transition cursor-pointer"
+            disabled={isSharingJpg}
+            onClick={handleShareJpg}
+            className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-emerald-700 bg-emerald-50 hover:bg-emerald-100 py-2.5 text-xs font-extrabold text-emerald-900 transition cursor-pointer disabled:opacity-50"
           >
             <Share2 className="h-4 w-4" />
-            <span>Share Print</span>
+            <span>{isSharingJpg ? "JPG হচ্ছে..." : "Share JPG"}</span>
           </button>
           <button
             type="button"

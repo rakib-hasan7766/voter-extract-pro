@@ -9,12 +9,10 @@ import {
   X,
   Lock,
   Megaphone,
-  Sparkles,
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import UploadZone from "@/components/UploadZone";
 import VoterSearchDashboard from "@/components/VoterSearchDashboard";
-import { PinLockScreen, PinSetupModal } from "@/components/PinLockModal";
 import { VoterRecord, ProcessingStatus } from "@/types/voter";
 import { extractVotersFromPDF } from "@/lib/pdfParser";
 import {
@@ -26,7 +24,6 @@ import {
   pullAllAreasFromCloud,
   subscribeToAreaChanges,
 } from "@/lib/voterStorage";
-import { useIdleAutoLock } from "@/hooks/useIdleAutoLock";
 import { analyzeAreaDataQuality } from "@/lib/dataQuality";
 
 export type VoterWithSource = VoterRecord & {
@@ -36,13 +33,9 @@ export type VoterWithSource = VoterRecord & {
   isSerialGiven?: boolean;
 };
 
-const PIN_STORAGE_KEY = "voter_extract_app_pin";
-const ADMIN_PIN = (process.env.NEXT_PUBLIC_ADMIN_PIN || "2026").trim();
-const ADMIN_SESSION_EXPIRY_KEY = "voter_extract_admin_expiry";
-const ADMIN_SESSION_DURATION_MS = 10 * 60 * 1000; // ১০ মিনিট
-const AUTO_REFRESH_INTERVAL_MS = 35 * 1000; // প্রতি ৩৫ সেকেন্ডে অটো সিঙ্ক
-const CLOUD_PUSH_DEBOUNCE_MS = 400; // দ্রুত পরপর ক্লিকে ক্লাউড চাপ কমানো
-const WELCOME_POPUP_SESSION_KEY = "voter_extract_welcome_seen";
+const ADMIN_DELETE_PIN = (process.env.NEXT_PUBLIC_ADMIN_PIN || "2026").trim();
+const AUTO_REFRESH_INTERVAL_MS = 35 * 1000;
+const CLOUD_PUSH_DEBOUNCE_MS = 400;
 
 const SCROLL_NOTICE_TEXT =
   "নোটিশ: সিরিয়াল দেওয়ার পর অবশ্যই ✓ সিরিয়াল দেওয়া হয়েছে মার্ক করুন • পরিবারের অন্য সদস্যদের দেখতে কার্ডের ফ্যামিলি ট্রি চাপুন • নতুন লিস্ট অটো আপডেট হয়।";
@@ -74,7 +67,6 @@ export default function HomePage() {
   const [activeFileLabel, setActiveFileLabel] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [isRestoring, setIsRestoring] = useState<boolean>(true);
-  const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [showUploadBox, setShowUploadBox] = useState<boolean>(false);
   const [status, setStatus] = useState<ProcessingStatus>({
     stage: "idle",
@@ -83,26 +75,11 @@ export default function HomePage() {
     message: "",
   });
 
-  // ইউজার ওয়েলকাম পপ-আপ স্টেট
-  const [showWelcomePopup, setShowWelcomePopup] = useState<boolean>(false);
-
-  // সুন্দর Admin PIN Modal স্টেট
-  const [showAdminPinModal, setShowAdminPinModal] = useState<boolean>(false);
-  const [adminPinInput, setAdminPinInput] = useState<string>("");
-  const [adminPinError, setAdminPinError] = useState<string | null>(null);
-  const pendingAdminActionRef = useRef<(() => void) | null>(null);
-
-  // প্রাইভেসি পিন লক স্টেট
-  const [savedPin, setSavedPin] = useState<string | null>(null);
-  const [isLocked, setIsLocked] = useState<boolean>(false);
-  const [showPinModal, setShowPinModal] = useState<boolean>(false);
-
-  // ইনঅ্যাক্টিভ থাকলে অটো-লক (পিন সেট থাকলে)
-  useIdleAutoLock({
-    enabled: Boolean(savedPin) && !isLocked,
-    timeoutMs: 10 * 60 * 1000,
-    onLock: () => setIsLocked(true),
-  });
+  // শুধু ডিলিট/রিমুভ কাজের জন্য পিন মোডাল
+  const [deleteModalTitle, setDeleteModalTitle] = useState<string | null>(null);
+  const [deletePinInput, setDeletePinInput] = useState<string>("");
+  const [deletePinError, setDeletePinError] = useState<string | null>(null);
+  const pendingDeleteActionRef = useRef<(() => void) | null>(null);
 
   const activeArea = useMemo(() => {
     return areas.find((a) => a.id === activeAreaId) || areas[0];
@@ -112,7 +89,6 @@ export default function HomePage() {
   const loadedFiles = activeArea?.loadedFiles || [];
   const rawText = activeArea?.rawText || "";
 
-  // ডাটা কোয়ালিটি সামারি (ডুপ্লিকেট ও মিসিং ফিল্ড)
   const qualityReport = useMemo(() => analyzeAreaDataQuality(voters), [voters]);
 
   const scheduleCloudPush = (area: AreaWorkspace, immediate = false) => {
@@ -148,57 +124,24 @@ export default function HomePage() {
     };
   }, []);
 
-  const handleCloseWelcomePopup = () => {
-    setShowWelcomePopup(false);
-    if (typeof window !== "undefined") {
-      window.sessionStorage.setItem(WELCOME_POPUP_SESSION_KEY, "true");
-    }
+  const requestAdminDelete = (title: string, action: () => void) => {
+    pendingDeleteActionRef.current = action;
+    setDeleteModalTitle(title);
+    setDeletePinInput("");
+    setDeletePinError(null);
   };
 
-  const checkAdminValid = (): boolean => {
-    if (typeof window === "undefined") return false;
-    const rawExpiry = window.localStorage.getItem(ADMIN_SESSION_EXPIRY_KEY);
-    const expiry = rawExpiry ? Number(rawExpiry) : 0;
-    if (expiry > Date.now()) {
-      return true;
-    }
-    window.localStorage.removeItem(ADMIN_SESSION_EXPIRY_KEY);
-    setIsAdmin(false);
-    return false;
-  };
-
-  const runWithAdmin = (action: () => void) => {
-    if (checkAdminValid()) {
-      setIsAdmin(true);
-      action();
-      return;
-    }
-    pendingAdminActionRef.current = action;
-    setAdminPinInput("");
-    setAdminPinError(null);
-    setShowAdminPinModal(true);
-  };
-
-  const handleConfirmAdminPin = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (adminPinInput.trim() === ADMIN_PIN) {
-      const nextExpiry = Date.now() + ADMIN_SESSION_DURATION_MS;
-      if (typeof window !== "undefined") {
-        window.localStorage.setItem(ADMIN_SESSION_EXPIRY_KEY, String(nextExpiry));
-      }
-      setIsAdmin(true);
-      setShowAdminPinModal(false);
-      setAdminPinInput("");
-      setAdminPinError(null);
-      setError(null);
-
-      const actionToRun = pendingAdminActionRef.current;
-      pendingAdminActionRef.current = null;
-      if (actionToRun) {
-        actionToRun();
-      }
+  const confirmAdminDelete = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (deletePinInput.trim() === ADMIN_DELETE_PIN) {
+      const action = pendingDeleteActionRef.current;
+      pendingDeleteActionRef.current = null;
+      setDeleteModalTitle(null);
+      setDeletePinInput("");
+      setDeletePinError(null);
+      if (action) action();
     } else {
-      setAdminPinError("ভুল অ্যাডমিন পিন! সঠিক পিন দিন।");
+      setDeletePinError("ভুল অ্যাডমিন পিন! ডিলিট করতে সঠিক পিন দিন।");
     }
   };
 
@@ -243,15 +186,6 @@ export default function HomePage() {
   };
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      if (!checkAdminValid()) {
-        setShowUploadBox(false);
-      }
-    }, 10000);
-    return () => clearInterval(interval);
-  }, []);
-
-  useEffect(() => {
     const refreshTimer = setInterval(() => {
       void syncFromCloudQuietly();
     }, AUTO_REFRESH_INTERVAL_MS);
@@ -272,7 +206,6 @@ export default function HomePage() {
     };
   }, []);
 
-  // ০. অফলাইন সাপোর্টের জন্য Service Worker রেজিস্টার করা
   useEffect(() => {
     if (typeof window !== "undefined" && "serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch((err) => {
@@ -284,19 +217,6 @@ export default function HomePage() {
   useEffect(() => {
     let mounted = true;
     let unsubscribe = () => {};
-    let shouldOpenWelcome = false;
-
-    if (typeof window !== "undefined") {
-      setIsAdmin(checkAdminValid());
-      const existingPin = window.localStorage.getItem(PIN_STORAGE_KEY);
-      if (existingPin && /^\d{4}$/.test(existingPin)) {
-        setSavedPin(existingPin);
-        setIsLocked(true);
-      }
-      if (!window.sessionStorage.getItem(WELCOME_POPUP_SESSION_KEY)) {
-        shouldOpenWelcome = true;
-      }
-    }
 
     (async () => {
       const localSaved = await loadVoterSession();
@@ -325,9 +245,6 @@ export default function HomePage() {
       }
 
       setIsRestoring(false);
-      if (shouldOpenWelcome) {
-        setShowWelcomePopup(true);
-      }
 
       unsubscribe = subscribeToAreaChanges((remoteArea) => {
         if (!mounted) return;
@@ -378,32 +295,31 @@ export default function HomePage() {
     setAreas((prev) => prev.map((a) => (a.id === targetId ? updater(a) : a)));
   };
 
+  // নতুন এলাকা ও নাম বদল সরাসরি (বাকি কন্ট্রোল /admin থেকে)
   const handleAddArea = () => {
-    runWithAdmin(() => {
-      const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      const newArea = createDefaultArea(areasRef.current.length + 1, suffix);
-      setAreas((prev) => [...prev, newArea]);
-      setActiveAreaId(newArea.id);
-      setError(null);
-      scheduleCloudPush(newArea, true);
-    });
+    const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const newArea = createDefaultArea(areasRef.current.length + 1, suffix);
+    setAreas((prev) => [...prev, newArea]);
+    setActiveAreaId(newArea.id);
+    setError(null);
+    scheduleCloudPush(newArea, true);
   };
 
   const handleRenameArea = (areaId: string, newName: string) => {
-    runWithAdmin(() => {
-      const trimmed = newName.trim();
-      if (!trimmed) return;
-      const next = areasRef.current.map((a) =>
-        a.id === areaId ? { ...a, name: trimmed } : a
-      );
-      setAreas(next);
-      const target = next.find((a) => a.id === areaId);
-      if (target) scheduleCloudPush(target, true);
-    });
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    const next = areasRef.current.map((a) =>
+      a.id === areaId ? { ...a, name: trimmed } : a
+    );
+    setAreas(next);
+    const target = next.find((a) => a.id === areaId);
+    if (target) scheduleCloudPush(target, true);
   };
 
+  // এলাকা ডিলিট -> অ্যাডমিন পিন বাধ্যতামূলক
   const handleDeleteArea = (areaId: string) => {
-    runWithAdmin(() => {
+    const targetArea = areasRef.current.find((a) => a.id === areaId);
+    requestAdminDelete(`"${targetArea?.name || "এলাকা"}" ডিলিট করুন`, () => {
       setAreas((prev) => {
         const filtered = prev.filter((a) => a.id !== areaId);
         if (filtered.length === 0) {
@@ -418,17 +334,6 @@ export default function HomePage() {
       });
       setError(null);
     });
-  };
-
-  const handleSavePin = (newPin: string) => {
-    window.localStorage.setItem(PIN_STORAGE_KEY, newPin);
-    setSavedPin(newPin);
-  };
-
-  const handleRemovePin = () => {
-    window.localStorage.removeItem(PIN_STORAGE_KEY);
-    setSavedPin(null);
-    setIsLocked(false);
   };
 
   const processFilesInternal = async (files: File[], append = false) => {
@@ -454,8 +359,8 @@ export default function HomePage() {
     const currentAreaSnapshot =
       areasRef.current.find((a) => a.id === activeAreaIdRef.current) || areasRef.current[0];
 
-    let mergedVoters: VoterWithSource[] = append ? [...currentAreaSnapshot.voters] : [];
-    let updatedFileNames = append ? [...currentAreaSnapshot.loadedFiles] : [];
+    const mergedVoters: VoterWithSource[] = append ? [...currentAreaSnapshot.voters] : [];
+    const updatedFileNames = append ? [...currentAreaSnapshot.loadedFiles] : [];
     let combinedRawText = append ? currentAreaSnapshot.rawText : "";
     const batchStamp = Date.now();
 
@@ -536,14 +441,9 @@ export default function HomePage() {
     }
   };
 
-  const handleFilesProcess = async (files: File[], append = false) => {
-    runWithAdmin(() => {
-      void processFilesInternal(files, append);
-    });
-  };
-
+  // ফাইল বাদ দেওয়া -> অ্যাডমিন পিন বাধ্যতামূলক
   const handleRemoveFile = (fileNameToRemove: string) => {
-    runWithAdmin(() => {
+    requestAdminDelete(`"${fileNameToRemove}" ফাইলটি মুছুন`, () => {
       updateActiveArea((area) => {
         const remainingFiles = area.loadedFiles.filter((f) => f !== fileNameToRemove);
         const remainingVoters = area.voters.filter((v) => v.sourceFile !== fileNameToRemove);
@@ -560,8 +460,9 @@ export default function HomePage() {
     });
   };
 
+  // ভোটার কার্ড ডিলিট -> অ্যাডমিন পিন বাধ্যতামূলক
   const handleRemoveVoter = (uid: string) => {
-    runWithAdmin(() => {
+    requestAdminDelete("এই ভোটার কার্ডটি ডিলিট করুন", () => {
       updateActiveArea((area) => {
         const nextArea: AreaWorkspace = {
           ...area,
@@ -590,9 +491,7 @@ export default function HomePage() {
     });
 
     setAreas(nextAreas);
-    if (areaToSync) {
-      scheduleCloudPush(areaToSync, false);
-    }
+    if (areaToSync) scheduleCloudPush(areaToSync, false);
   };
 
   const handleToggleSerialGiven = (uid: string) => {
@@ -612,13 +511,12 @@ export default function HomePage() {
     });
 
     setAreas(nextAreas);
-    if (areaToSync) {
-      scheduleCloudPush(areaToSync, false);
-    }
+    if (areaToSync) scheduleCloudPush(areaToSync, false);
   };
 
+  // সব মুছুন -> অ্যাডমিন পিন বাধ্যতামূলক
   const handleClearCurrentArea = () => {
-    runWithAdmin(() => {
+    requestAdminDelete(`"${activeArea?.name || "এই এলাকা"}"-এর সব ডেটা মুছুন`, () => {
       updateActiveArea((area) => {
         const cleared: AreaWorkspace = {
           ...area,
@@ -633,29 +531,15 @@ export default function HomePage() {
     });
   };
 
-  if (isLocked && savedPin) {
-    return (
-      <PinLockScreen
-        savedPin={savedPin}
-        onUnlock={() => setIsLocked(false)}
-      />
-    );
-  }
-
   const shouldShowSearchDashboard =
-    !showUploadBox &&
-    (voters.length > 0 || loadedFiles.length > 0 || areas.length > 1 || !isAdmin);
+    !showUploadBox && (voters.length > 0 || loadedFiles.length > 0 || areas.length > 1);
 
   return (
     <div className="min-h-screen flex flex-col bg-gradient-to-br from-[#dff0e7] via-[#eaf5ef] to-[#d9ece3] text-slate-900 relative overflow-x-hidden selection:bg-emerald-700 selection:text-white">
       <style jsx global>{`
         @keyframes voterNoticeMarquee {
-          0% {
-            transform: translateX(0%);
-          }
-          100% {
-            transform: translateX(-50%);
-          }
+          0% { transform: translateX(0%); }
+          100% { transform: translateX(-50%); }
         }
         .voter-marquee-track {
           display: flex;
@@ -667,7 +551,6 @@ export default function HomePage() {
         }
       `}</style>
 
-      {/* ওপরের স্ক্রল নোটিস বার */}
       <div className="sticky top-0 z-40 flex items-center bg-emerald-950 text-emerald-50 border-b border-emerald-800/70 shadow-sm">
         <div className="shrink-0 flex items-center gap-1.5 bg-emerald-900 px-3 py-2 text-xs font-extrabold text-amber-300 border-r border-emerald-800 z-10">
           <Megaphone className="h-3.5 w-3.5 shrink-0" />
@@ -681,110 +564,54 @@ export default function HomePage() {
         </div>
       </div>
 
-      <div className="pointer-events-none fixed inset-x-0 top-9 h-72 bg-gradient-to-b from-emerald-800/12 to-transparent" />
+      <Navbar />
 
-      <Navbar
-        hasPin={Boolean(savedPin)}
-        onOpenPinModal={() => setShowPinModal(true)}
-        onLockNow={() => setIsLocked(true)}
-      />
-
-      {showPinModal && (
-        <PinSetupModal
-          currentPin={savedPin}
-          onSavePin={handleSavePin}
-          onRemovePin={handleRemovePin}
-          onClose={() => setShowPinModal(false)}
-        />
-      )}
-
-      {/* ইউজার ঢোকার পর ওয়েলকাম পপ-আপ */}
-      {showWelcomePopup && !isRestoring && (
+      {/* শুধু ডিলিট/রিমুভ কাজের জন্য অ্যাডমিন পিন মোডাল */}
+      {deleteModalTitle && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl border border-emerald-200 bg-white p-6 shadow-2xl">
+          <div className="w-full max-w-sm rounded-3xl border border-rose-200 bg-white p-6 shadow-2xl">
             <div className="flex items-center justify-between mb-3">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-extrabold">
-                <Sparkles className="h-3.5 w-3.5 text-emerald-700" />
-                <span>নির্দেশনা</span>
-              </div>
-              <button
-                type="button"
-                onClick={handleCloseWelcomePopup}
-                className="p-1.5 rounded-xl text-slate-500 hover:bg-slate-100 transition cursor-pointer"
-                aria-label="বন্ধ করুন"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <h3 className="text-lg sm:text-xl font-extrabold text-slate-900 mb-2">
-              শেয়ার্ড ভোটার সার্চ প্যানেলে স্বাগতম
-            </h3>
-            <p className="text-sm text-slate-700 leading-relaxed mb-3">
-              নাম, পিতা/স্বামী, ভোটার নম্বর বা ঠিকানা দিয়ে দ্রুত খুঁজুন এবং পরিবারের সদস্যদের দেখতে ফ্যামিলি ট্রি বাটনে চাপুন।
-            </p>
-            <p className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-2xl px-3.5 py-2 mb-5">
-              Developed by Rakib Hasan
-            </p>
-
-            <button
-              type="button"
-              onClick={handleCloseWelcomePopup}
-              className="w-full rounded-2xl bg-emerald-700 hover:bg-emerald-800 py-3 text-sm font-extrabold text-white shadow-sm transition cursor-pointer"
-            >
-              বুঝেছি, শুরু করছি
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* আধুনিক Admin PIN পপ-আপ ডিজাইন */}
-      {showAdminPinModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm rounded-3xl border border-emerald-200 bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between mb-4">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-extrabold">
-                <Lock className="h-3.5 w-3.5 text-emerald-700" />
-                <span>অ্যাডমিন ভেরিফিকেশন</span>
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-100 text-rose-900 text-xs font-extrabold">
+                <Lock className="h-3.5 w-3.5 text-rose-700" />
+                <span>অ্যাডমিন ডিলিট পিন</span>
               </div>
               <button
                 type="button"
                 onClick={() => {
-                  pendingAdminActionRef.current = null;
-                  setShowAdminPinModal(false);
-                  setAdminPinError(null);
+                  pendingDeleteActionRef.current = null;
+                  setDeleteModalTitle(null);
+                  setDeletePinError(null);
                 }}
                 className="p-1.5 rounded-xl text-slate-500 hover:bg-slate-100 transition cursor-pointer"
-                aria-label="বন্ধ করুন"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <h3 className="text-lg font-extrabold text-slate-900 mb-1">
-              অ্যাডমিন পিন দিন
+            <h3 className="text-base font-extrabold text-slate-900 mb-1">
+              {deleteModalTitle}
             </h3>
-            <p className="text-xs text-slate-600 mb-4 leading-relaxed">
-              ফাইল আপলোড, এলাকা তৈরি বা ডেটা মুছতে পিন দিন। সঠিক পিন দিলে ১০ মিনিট সক্রিয় থাকবে।
+            <p className="text-xs text-slate-600 mb-4">
+              যে কোনো ডিলিট শুধু অ্যাডমিন পিন দিয়ে সম্পন্ন হবে।
             </p>
 
-            <form onSubmit={handleConfirmAdminPin} className="space-y-3">
+            <form onSubmit={confirmAdminDelete} className="space-y-3">
               <input
                 type="password"
                 inputMode="numeric"
                 autoFocus
-                value={adminPinInput}
+                value={deletePinInput}
                 onChange={(e) => {
-                  setAdminPinInput(e.target.value);
-                  if (adminPinError) setAdminPinError(null);
+                  setDeletePinInput(e.target.value);
+                  if (deletePinError) setDeletePinError(null);
                 }}
                 placeholder="অ্যাডমিন পিন লিখুন"
-                className="w-full rounded-2xl border border-emerald-300 bg-emerald-50/40 px-4 py-3 text-center text-base font-extrabold tracking-widest text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
+                className="w-full rounded-2xl border border-rose-300 bg-rose-50/40 px-4 py-3 text-center text-base font-extrabold tracking-widest text-slate-900 focus:border-rose-600 focus:bg-white focus:outline-none"
               />
 
-              {adminPinError && (
+              {deletePinError && (
                 <p className="text-xs font-bold text-rose-600 text-center">
-                  {adminPinError}
+                  {deletePinError}
                 </p>
               )}
 
@@ -792,9 +619,9 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={() => {
-                    pendingAdminActionRef.current = null;
-                    setShowAdminPinModal(false);
-                    setAdminPinError(null);
+                    pendingDeleteActionRef.current = null;
+                    setDeleteModalTitle(null);
+                    setDeletePinError(null);
                   }}
                   className="flex-1 rounded-2xl border border-slate-300 bg-white py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
                 >
@@ -802,10 +629,10 @@ export default function HomePage() {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 py-2.5 text-xs font-extrabold text-white shadow-sm transition cursor-pointer"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-rose-700 hover:bg-rose-800 py-2.5 text-xs font-extrabold text-white shadow-sm transition cursor-pointer"
                 >
                   <ShieldCheck className="h-4 w-4" />
-                  <span>কনফার্ম করুন</span>
+                  <span>ডিলিট করুন</span>
                 </button>
               </div>
             </form>
@@ -857,7 +684,7 @@ export default function HomePage() {
                 onAddArea={handleAddArea}
                 onRenameArea={handleRenameArea}
                 onDeleteArea={handleDeleteArea}
-                onAddMoreFiles={(files) => handleFilesProcess(files, true)}
+                onAddMoreFiles={(files) => void processFilesInternal(files, true)}
                 onRemoveFile={handleRemoveFile}
                 onRemoveVoter={handleRemoveVoter}
                 onToggleStar={handleToggleStar}
@@ -866,21 +693,8 @@ export default function HomePage() {
               />
             ) : (
               <div className="pt-8 sm:pt-12">
-                <div className="flex items-center justify-between max-w-3xl mx-auto mb-4">
-                  <p className="text-xs font-bold text-emerald-900">
-                    অ্যাডমিন ফাইল আপলোড মোড (১০ মিনিট সক্রিয়)
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setShowUploadBox(false)}
-                    className="px-3 py-1.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold transition cursor-pointer"
-                  >
-                    ← সার্চ পেজে ফিরুন
-                  </button>
-                </div>
-
                 <UploadZone
-                  onFilesSelect={(files) => handleFilesProcess(files, false)}
+                  onFilesSelect={(files) => void processFilesInternal(files, false)}
                   status={status}
                   fileName={activeFileLabel}
                 />

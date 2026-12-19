@@ -18,8 +18,9 @@ import { supabase } from "@/lib/supabaseClient";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 
 export default function Navbar() {
-  const { user, profile, refresh } = useAuthProfile();
+  const { profile, refresh } = useAuthProfile();
 
+  const [hasSessionUser, setHasSessionUser] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -27,6 +28,24 @@ export default function Navbar() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    if (!supabase) return;
+
+    void supabase.auth.getSession().then(({ data }) => {
+      if (mounted) setHasSessionUser(Boolean(data.session?.user));
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (mounted) setHasSessionUser(Boolean(session?.user));
+    });
+
+    return () => {
+      mounted = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     if (!showLoginModal) return;
@@ -86,8 +105,11 @@ export default function Navbar() {
     if (supabase) {
       await supabase.auth.signOut();
     }
+    setHasSessionUser(false);
     await refresh();
   };
+
+  const isLoggedIn = Boolean(profile || hasSessionUser);
 
   return (
     <>
@@ -116,10 +138,10 @@ export default function Navbar() {
               <span>অ্যাডমিন প্যানেল</span>
             </Link>
 
-            {user ? (
+            {isLoggedIn ? (
               <div className="flex items-center gap-1.5">
                 <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-900 max-w-[150px] truncate">
-                  {profile?.role ? `${profile.role.toUpperCase()}` : user.email}
+                  {profile?.role ? profile.role.toUpperCase() : profile?.email || "SIGNED IN"}
                 </span>
                 <button
                   type="button"
@@ -149,7 +171,6 @@ export default function Navbar() {
         </div>
       </header>
 
-      {/* Navbar-এর ভেতরের লগইন মোডাল */}
       {showLoginModal && (
         <div
           onClick={() => setShowLoginModal(false)}

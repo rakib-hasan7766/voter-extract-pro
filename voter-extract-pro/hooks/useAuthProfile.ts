@@ -50,7 +50,7 @@ export function useAuthProfile() {
         assigned_area_ids: Array.isArray(row?.assigned_area_ids)
           ? row.assigned_area_ids
           : [],
-        is_active: row?.is_active ?? true,
+        is_active: row?.is_active ?? false,
       };
 
       setProfile(resolvedProfile);

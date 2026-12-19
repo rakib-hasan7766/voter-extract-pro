@@ -30,6 +30,7 @@ import {
   StickyNote,
   CheckSquare,
   Square,
+  Lock,
 } from "lucide-react";
 import { ProcessingStatus } from "@/types/voter";
 import { VoterWithSource } from "@/app/page";
@@ -43,6 +44,8 @@ interface VoterSearchDashboardProps {
   activeFileLabel: string;
   areas?: AreaWorkspace[];
   activeAreaId?: string;
+  isViewer?: boolean;
+  viewerPreviewLimit?: number;
   onSelectArea?: (id: string) => void;
   onAddArea?: () => void;
   onRenameArea?: (id: string, newName: string) => void;
@@ -70,6 +73,7 @@ interface FamilyMemberRelation {
 }
 
 const ITEMS_PER_PAGE = 20;
+const DEFAULT_VIEWER_LIMIT = 5;
 const SEARCH_DEBOUNCE_MS = 180;
 const CARD_NOTES_STORAGE_KEY = "voter_extract_card_notes_v1";
 
@@ -369,6 +373,8 @@ export default function VoterSearchDashboard({
   activeFileLabel,
   areas,
   activeAreaId,
+  isViewer = false,
+  viewerPreviewLimit = DEFAULT_VIEWER_LIMIT,
   onSelectArea,
   onAddArea,
   onRenameArea,
@@ -458,8 +464,8 @@ export default function VoterSearchDashboard({
   }, [areas, activeAreaId]);
 
   useEffect(() => {
-    setVisibleCount(ITEMS_PER_PAGE);
-  }, [debouncedQuery, searchBy, activeAreaId]);
+    setVisibleCount(isViewer ? viewerPreviewLimit : ITEMS_PER_PAGE);
+  }, [debouncedQuery, searchBy, activeAreaId, isViewer, viewerPreviewLimit]);
 
   useEffect(() => {
     setSelectedUids([]);
@@ -660,9 +666,16 @@ export default function VoterSearchDashboard({
     return results;
   }, [voters, searchBy, rawQuery, normQuery]);
 
-  const visibleResults = matchedResults.slice(0, visibleCount);
-  const remainingCount = matchedResults.length - visibleResults.length;
-  const fuzzyMatchesCount = matchedResults.filter((r) => r.isFuzzy).length;
+  // ভিউয়ার রোলে প্রতি এলাকায় সর্বোচ্চ ৫টি সার্চ/লিস্ট রেজাল্ট
+  const effectiveResults = isViewer
+    ? matchedResults.slice(0, viewerPreviewLimit)
+    : matchedResults;
+
+  const visibleResults = effectiveResults.slice(0, visibleCount);
+  const remainingCount = isViewer
+    ? Math.max(0, matchedResults.length - visibleResults.length)
+    : matchedResults.length - visibleResults.length;
+  const fuzzyMatchesCount = effectiveResults.filter((r) => r.isFuzzy).length;
 
   const visibleFamilyMap = useMemo(() => {
     const map = new Map<string, FamilyMemberRelation[]>();
@@ -774,6 +787,15 @@ export default function VoterSearchDashboard({
 
   return (
     <div className="pt-3 sm:pt-5 w-full max-w-none px-1.5 sm:px-3 lg:px-4 overflow-x-clip">
+      {isViewer && (
+        <div className="mb-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-950 flex items-center gap-2">
+          <Lock className="h-4 w-4 text-amber-700 shrink-0" />
+          <span>
+            Viewer মোড: প্রতি এলাকায় সর্বোচ্চ {viewerPreviewLimit}টি রেজাল্ট দেখা যাচ্ছে এবং “আরও দেখুন / সবগুলো দেখুন” লক করা আছে।
+          </span>
+        </div>
+      )}
+
       {/* গাঢ় এমারেল্ড সবুজ কন্ট্রোল ও সার্চ প্যানেল */}
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-900 p-4 sm:p-6 text-white shadow-[0_18px_40px_-12px_rgba(6,78,59,0.45)] border border-emerald-700/60">
         <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-emerald-400/15 blur-2xl" />
@@ -1173,7 +1195,7 @@ export default function VoterSearchDashboard({
       )}
 
       {/* ভোটার কার্ড গ্রিড */}
-      {matchedResults.length === 0 ? (
+      {visibleResults.length === 0 ? (
         <div className="mt-6 rounded-2xl border border-emerald-300 bg-white/90 p-10 text-center shadow-sm">
           <p className="text-base sm:text-lg font-bold text-slate-800 mb-1">
             {voters.length === 0
@@ -1553,29 +1575,56 @@ export default function VoterSearchDashboard({
             })}
           </div>
 
-          {remainingCount > 0 && (
+          {/* আরও দেখুন / সবগুলো দেখুন বাটন (Viewer রোলে লক) */}
+          {(remainingCount > 0 || isViewer) && (
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => setVisibleCount((prev) => prev + ITEMS_PER_PAGE)}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold shadow-md shadow-emerald-700/20 active:scale-98 transition cursor-pointer"
-              >
-                <ChevronDown className="h-4 w-4" />
-                <span>
-                  আরও {Math.min(remainingCount, ITEMS_PER_PAGE)}টি কার্ড দেখুন (বাকি{" "}
-                  {remainingCount} জন)
-                </span>
-              </button>
+              {isViewer ? (
+                <>
+                  <button
+                    type="button"
+                    disabled
+                    title="Viewer রোলে আরও দেখুন লক করা আছে"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-slate-200 text-slate-500 border border-slate-300 text-sm font-bold cursor-not-allowed opacity-80"
+                  >
+                    <Lock className="h-4 w-4" />
+                    <span>আরও দেখুন (লক • ৫/{matchedResults.length})</span>
+                  </button>
 
-              {remainingCount > ITEMS_PER_PAGE && (
-                <button
-                  type="button"
-                  onClick={() => setVisibleCount(matchedResults.length)}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 text-sm font-bold shadow-xs active:scale-98 transition cursor-pointer"
-                >
-                  <Layers className="h-4 w-4 text-emerald-600" />
-                  <span>সবগুলো দেখুন ({matchedResults.length} জন)</span>
-                </button>
+                  <button
+                    type="button"
+                    disabled
+                    title="Viewer রোলে সবগুলো দেখুন লক করা আছে"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-slate-100 text-slate-500 border border-slate-300 text-sm font-bold cursor-not-allowed opacity-80"
+                  >
+                    <Lock className="h-4 w-4" />
+                    <span>সবগুলো দেখুন (লক)</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount((prev) => prev + ITEMS_PER_PAGE)}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold shadow-md shadow-emerald-700/20 active:scale-98 transition cursor-pointer"
+                  >
+                    <ChevronDown className="h-4 w-4" />
+                    <span>
+                      আরও {Math.min(remainingCount, ITEMS_PER_PAGE)}টি কার্ড দেখুন (বাকি{" "}
+                      {remainingCount} জন)
+                    </span>
+                  </button>
+
+                  {remainingCount > ITEMS_PER_PAGE && (
+                    <button
+                      type="button"
+                      onClick={() => setVisibleCount(matchedResults.length)}
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 text-sm font-bold shadow-xs active:scale-98 transition cursor-pointer"
+                    >
+                      <Layers className="h-4 w-4 text-emerald-600" />
+                      <span>সবগুলো দেখুন ({matchedResults.length} জন)</span>
+                    </button>
+                  )}
+                </>
               )}
             </div>
           )}

@@ -799,7 +799,7 @@ export default function HomePage() {
         </div>
       )}
 
-      <main className="flex-1 w-full max-w-7xl mx-auto px-3.5 sm:px-6 pb-16 relative z-10">
+      <main className="flex-1 w-full max-w-none px-2 sm:px-4 lg:px-6 pb-16 relative z-10">
         {isRestoring ? (
           <div className="flex flex-col items-center justify-center pt-24 pb-16 text-emerald-900">
             <Loader2 className="h-8 w-8 animate-spin text-emerald-700 mb-3" />

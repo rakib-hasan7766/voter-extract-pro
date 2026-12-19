@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabaseClient";
-import type { UserRole } from "@/lib/rbac";
+import type { AppRole } from "@/lib/rbac";
 
 export type AuditAction =
   | "login"
@@ -26,7 +26,7 @@ export interface AuditLogInput {
   action: AuditAction;
   actorId?: string | null;
   actorEmail?: string | null;
-  actorRole?: UserRole;
+  actorRole?: AppRole;
   areaId?: string | null;
   targetUid?: string | null;
   meta?: Record<string, unknown>;
@@ -38,7 +38,7 @@ export async function logAuditEvent(input: AuditLogInput): Promise<void> {
 
     let actorId = input.actorId ?? null;
     let actorEmail = input.actorEmail ?? null;
-    let actorRole: UserRole = input.actorRole ?? "viewer";
+    let actorRole: AppRole = input.actorRole ?? "viewer";
 
     if (!actorId) {
       const { data } = await supabase.auth.getUser();

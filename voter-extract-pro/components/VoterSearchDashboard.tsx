@@ -468,6 +468,15 @@ export default function VoterSearchDashboard({
   }, [debouncedQuery, searchBy, activeAreaId, isViewer, viewerPreviewLimit]);
 
   useEffect(() => {
+    if (isViewer && recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {}
+      setIsListening(false);
+    }
+  }, [isViewer]);
+
+  useEffect(() => {
     setSelectedUids([]);
     setPrintBatchVoters(null);
   }, [activeAreaId]);
@@ -500,7 +509,7 @@ export default function VoterSearchDashboard({
   }, [selectedFamilyRootUid, preparedVoters]);
 
   const handleVoiceSearch = () => {
-    if (typeof window === "undefined") return;
+    if (isViewer || typeof window === "undefined") return;
 
     if (isListening && recognitionRef.current) {
       try {
@@ -566,7 +575,8 @@ export default function VoterSearchDashboard({
 
   const isBusy =
     status.stage === "reading" || status.stage === "ocr" || status.stage === "parsing";
-  const rawQuery = debouncedQuery.trim();
+  const rawQuery = isViewer ? "" : debouncedQuery.trim();
+  const activeSearchBy = isViewer ? "name" : searchBy;
   const normQuery = useMemo(() => normalizeBanglaText(rawQuery), [rawQuery]);
 
   const { uncertainCount, starredCount, serialGivenCount } = useMemo(() => {
@@ -591,7 +601,7 @@ export default function VoterSearchDashboard({
 
     for (let i = 0; i < voters.length; i++) {
       const v = voters[i];
-      if (searchBy === "serialGiven") {
+      if (activeSearchBy === "serialGiven") {
         if (!v.isSerialGiven) continue;
         if (!rawQuery) {
           results.push({ voter: v, score: 100, isFuzzy: false });
@@ -599,7 +609,7 @@ export default function VoterSearchDashboard({
         }
       }
 
-      if (searchBy === "starred") {
+      if (activeSearchBy === "starred") {
         if (!v.isStarred) continue;
         if (!rawQuery) {
           results.push({ voter: v, score: 100, isFuzzy: false });
@@ -607,7 +617,7 @@ export default function VoterSearchDashboard({
         }
       }
 
-      if (searchBy === "uncertain") {
+      if (activeSearchBy === "uncertain") {
         if (!v.isUncertain) continue;
         if (!rawQuery) {
           results.push({ voter: v, score: 100, isFuzzy: false });
@@ -622,15 +632,15 @@ export default function VoterSearchDashboard({
 
       let bestMatch = { score: 0, isFuzzy: false };
 
-      if (searchBy === "serial") {
+      if (activeSearchBy === "serial") {
         bestMatch = matchSerialNumber(v.serial, rawQuery);
-      } else if (searchBy === "name") {
+      } else if (activeSearchBy === "name") {
         bestMatch = getFuzzyMatchScore(v.name, rawQuery, normQuery);
-      } else if (searchBy === "father") {
+      } else if (activeSearchBy === "father") {
         bestMatch = getFuzzyMatchScore(v.fatherName, rawQuery, normQuery);
-      } else if (searchBy === "voterNo") {
+      } else if (activeSearchBy === "voterNo") {
         bestMatch = getFuzzyMatchScore(v.voterNo, rawQuery, normQuery);
-      } else if (searchBy === "address") {
+      } else if (activeSearchBy === "address") {
         bestMatch = getFuzzyMatchScore(v.address, rawQuery, normQuery);
       } else {
         const serialMatch = matchSerialNumber(v.serial, rawQuery);
@@ -664,9 +674,9 @@ export default function VoterSearchDashboard({
     }
 
     return results;
-  }, [voters, searchBy, rawQuery, normQuery]);
+  }, [voters, activeSearchBy, rawQuery, normQuery]);
 
-  // ভিউয়ার রোলে প্রতি এলাকায় সর্বোচ্চ ৫টি সার্চ/লিস্ট রেজাল্ট
+  // ভিউয়ার রোলে প্রতি এলাকায় সর্বোচ্চ ৫টি সার্চ/লিস্ট রেজাল্ট
   const effectiveResults = isViewer
     ? matchedResults.slice(0, viewerPreviewLimit)
     : matchedResults;
@@ -791,7 +801,7 @@ export default function VoterSearchDashboard({
         <div className="mb-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-950 flex items-center gap-2">
           <Lock className="h-4 w-4 text-amber-700 shrink-0" />
           <span>
-            Viewer মোড: প্রতি এলাকায় সর্বোচ্চ {viewerPreviewLimit}টি রেজাল্ট দেখা যাচ্ছে এবং “আরও দেখুন / সবগুলো দেখুন” লক করা আছে।
+            Viewer মোড: সার্চ লক করা আছে, প্রতি এলাকায় সর্বোচ্চ {viewerPreviewLimit}টি রেজাল্ট দেখা যাচ্ছে এবং “আরও দেখুন / সবগুলো দেখুন” লক করা আছে।
           </span>
         </div>
       )}
@@ -992,25 +1002,34 @@ export default function VoterSearchDashboard({
           <Search className="h-4.5 w-4.5 sm:h-5 sm:w-5 text-emerald-700 absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            value={isViewer ? "" : searchQuery}
+            disabled={isViewer}
+            readOnly={isViewer}
+            onChange={(e) => {
+              if (!isViewer) setSearchQuery(e.target.value);
+            }}
             placeholder={
-              isListening
+              isViewer
+                ? `Viewer রোলে সার্চ লক করা আছে (শুধুমাত্র ${viewerPreviewLimit}টি প্রিভিউ)...`
+                : isListening
                 ? "শুনছি... বাংলায় নাম বলুন..."
                 : searchBy === "serial"
                 ? "সিরিয়াল নম্বর লিখুন (যেমন: ০০১ বা 125)..."
                 : "নাম বা সিরিয়াল লিখুন অথবা ডানপাশের মাইকে চাপ দিয়ে মুখে বলুন..."
             }
-            className={`w-full pl-10 sm:pl-12 pr-20 py-3.5 sm:py-4 rounded-2xl bg-white border-2 text-sm sm:text-base font-medium text-slate-900 placeholder-slate-400 shadow-lg focus:outline-none transition ${
-              isListening
-                ? "border-rose-400 ring-4 ring-rose-500/25"
-                : "border-emerald-400/50 focus:border-amber-300 focus:ring-4 focus:ring-amber-300/20"
+            className={`w-full pl-10 sm:pl-12 pr-20 py-3.5 sm:py-4 rounded-2xl border-2 text-sm sm:text-base font-medium shadow-lg focus:outline-none transition ${
+              isViewer
+                ? "bg-slate-100 text-slate-500 border-slate-300 cursor-not-allowed"
+                : isListening
+                ? "bg-white text-slate-900 placeholder-slate-400 border-rose-400 ring-4 ring-rose-500/25"
+                : "bg-white text-slate-900 placeholder-slate-400 border-emerald-400/50 focus:border-amber-300 focus:ring-4 focus:ring-amber-300/20"
             }`}
           />
 
           <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
-            {searchQuery && (
+            {searchQuery && !isViewer && (
               <button
+                type="button"
                 onClick={() => {
                   setSearchQuery("");
                   setDebouncedQuery("");
@@ -1024,15 +1043,28 @@ export default function VoterSearchDashboard({
 
             <button
               type="button"
-              onClick={handleVoiceSearch}
-              title={isListening ? "ভয়েস সার্চ বন্ধ করুন" : "মুখে বাংলায় নাম বলে খুঁজুন"}
-              className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center ${
-                isListening
-                  ? "bg-rose-600 text-white animate-pulse shadow-md shadow-rose-500/30"
-                  : "bg-emerald-100 text-emerald-800 hover:bg-emerald-600 hover:text-white"
+              disabled={isViewer}
+              onClick={() => {
+                if (!isViewer) handleVoiceSearch();
+              }}
+              title={
+                isViewer
+                  ? "Viewer রোলে ভয়েস সার্চ লক করা আছে"
+                  : isListening
+                  ? "ভয়েস সার্চ বন্ধ করুন"
+                  : "মুখে বাংলায় নাম বলে খুঁজুন"
+              }
+              className={`p-2 rounded-xl transition-all flex items-center justify-center ${
+                isViewer
+                  ? "bg-slate-200 text-slate-400 cursor-not-allowed"
+                  : isListening
+                  ? "bg-rose-600 text-white animate-pulse shadow-md shadow-rose-500/30 cursor-pointer"
+                  : "bg-emerald-100 text-emerald-800 hover:bg-emerald-600 hover:text-white cursor-pointer"
               }`}
             >
-              {isListening ? (
+              {isViewer ? (
+                <Lock className="h-4 w-4" />
+              ) : isListening ? (
                 <MicOff className="h-4 w-4" />
               ) : (
                 <Mic className="h-4 w-4" />
@@ -1041,7 +1073,7 @@ export default function VoterSearchDashboard({
           </div>
         </div>
 
-        {voiceNotice && (
+        {voiceNotice && !isViewer && (
           <div className="mt-2 px-3 py-1.5 rounded-xl bg-emerald-950/70 border border-emerald-500/40 text-xs font-medium text-amber-200 flex items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-rose-400 animate-ping" />
             <span>{voiceNotice}</span>
@@ -1075,17 +1107,23 @@ export default function VoterSearchDashboard({
             ].map((tab) => (
               <button
                 key={tab.id}
-                onClick={() => setSearchBy(tab.id as any)}
-                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                  searchBy === tab.id
+                type="button"
+                disabled={isViewer}
+                onClick={() => {
+                  if (!isViewer) setSearchBy(tab.id as any);
+                }}
+                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+                  isViewer
+                    ? "bg-emerald-950/35 text-emerald-200/60 border border-emerald-700/40 cursor-not-allowed opacity-70"
+                    : searchBy === tab.id
                     ? tab.id === "serialGiven"
-                      ? "bg-emerald-300 text-emerald-950 font-extrabold shadow-sm"
+                      ? "bg-emerald-300 text-emerald-950 font-extrabold shadow-sm cursor-pointer"
                       : tab.id === "starred"
-                      ? "bg-amber-300 text-emerald-950 font-extrabold shadow-sm"
+                      ? "bg-amber-300 text-emerald-950 font-extrabold shadow-sm cursor-pointer"
                       : tab.id === "uncertain"
-                      ? "bg-orange-400 text-slate-950 font-bold shadow-sm"
-                      : "bg-white text-emerald-900 font-bold shadow-sm"
-                    : "bg-emerald-950/45 text-emerald-100 border border-emerald-700/50 hover:bg-emerald-700/60"
+                      ? "bg-orange-400 text-slate-950 font-bold shadow-sm cursor-pointer"
+                      : "bg-white text-emerald-900 font-bold shadow-sm cursor-pointer"
+                    : "bg-emerald-950/45 text-emerald-100 border border-emerald-700/50 hover:bg-emerald-700/60 cursor-pointer"
                 }`}
               >
                 {tab.label}
@@ -1200,18 +1238,18 @@ export default function VoterSearchDashboard({
           <p className="text-base sm:text-lg font-bold text-slate-800 mb-1">
             {voters.length === 0
               ? "এই এলাকায় এখনো কোনো ফাইল বা ভোটার যুক্ত করা হয়নি"
-              : searchBy === "serialGiven" && !rawQuery
+              : activeSearchBy === "serialGiven" && !rawQuery
               ? "এখনো কাউকে সিরিয়াল দেওয়া হয়েছে হিসেবে মার্ক করা হয়নি"
-              : searchBy === "starred" && !rawQuery
+              : activeSearchBy === "starred" && !rawQuery
               ? "এখনো কাউকে গুরুত্বপূর্ণ (★) তালিকায় যোগ করা হয়নি"
               : `“${searchQuery}” নামে কোনো ভোটার পাওয়া যায়নি`}
           </p>
           <p className="text-xs sm:text-sm text-slate-600">
             {voters.length === 0
               ? "উপরের “আরও ফাইল যোগ” বাটনে ক্লিক করে এই এলাকার PDF, Excel বা Word ফাইল আপলোড করুন"
-              : searchBy === "serialGiven" && !rawQuery
+              : activeSearchBy === "serialGiven" && !rawQuery
               ? "কারো সিরিয়াল দেওয়া হয়ে গেলে কার্ডের উপরের “✓ সিরিয়াল দেওয়া হয়েছে” বাটনে চাপ দিন"
-              : searchBy === "starred" && !rawQuery
+              : activeSearchBy === "starred" && !rawQuery
               ? "যেকোনো ভোটার কার্ডের উপরের ডান পাশের স্টার (★) বাটনে চাপ দিলে এখানে জমা হবে"
               : "বানান পরিবর্তন করে অথবা “সব তথ্য” ট্যাবে ক্লিক করে আবার চেষ্টা করুন"}
           </p>

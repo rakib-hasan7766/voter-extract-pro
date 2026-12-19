@@ -49,21 +49,23 @@ interface PrintSizeConfig {
   label: string;
   paperCssSize: string;
   contentWidthMm: number;
+  minHeightMm: number;
   previewWidthPx: number;
+  previewMinHeightPx: number;
   scaleFactor: number;
 }
 
 const PRINT_SIZE_OPTIONS: PrintSizeConfig[] = [
-  { id: "2x1-58mm", label: "2×1 সাইজ (58mm)", paperCssSize: "58mm auto", contentWidthMm: 54, previewWidthPx: 276, scaleFactor: 1.05 },
-  { id: "2x1-80mm", label: "2×1 সাইজ (80mm)", paperCssSize: "80mm auto", contentWidthMm: 74, previewWidthPx: 320, scaleFactor: 1.15 },
-  { id: "2x2", label: "2×2 সাইজ", paperCssSize: "62mm auto", contentWidthMm: 58, previewWidthPx: 268, scaleFactor: 1.02 },
-  { id: "2x3", label: "2×3 সাইজ", paperCssSize: "65mm auto", contentWidthMm: 61, previewWidthPx: 280, scaleFactor: 1.06 },
-  { id: "3x2", label: "3×2 সাইজ", paperCssSize: "78mm auto", contentWidthMm: 74, previewWidthPx: 324, scaleFactor: 1.16 },
-  { id: "3x3", label: "3×3 সাইজ", paperCssSize: "82mm auto", contentWidthMm: 78, previewWidthPx: 340, scaleFactor: 1.22 },
-  { id: "58mm", label: "58mm থার্মাল স্লিপ", paperCssSize: "58mm auto", contentWidthMm: 52, previewWidthPx: 232, scaleFactor: 0.92 },
-  { id: "80mm", label: "80mm থার্মাল স্লিপ", paperCssSize: "80mm auto", contentWidthMm: 72, previewWidthPx: 288, scaleFactor: 1.04 },
-  { id: "a5", label: "A5 সাইজ স্লিপ", paperCssSize: "A5 portrait", contentWidthMm: 136, previewWidthPx: 332, scaleFactor: 1.2 },
-  { id: "a4", label: "A4 সাইজ স্লিপ", paperCssSize: "A4 portrait", contentWidthMm: 185, previewWidthPx: 350, scaleFactor: 1.28 },
+  { id: "2x1-58mm", label: "2×1 সাইজ (58mm)", paperCssSize: "58mm auto", contentWidthMm: 54, minHeightMm: 32, previewWidthPx: 276, previewMinHeightPx: 165, scaleFactor: 1.0 },
+  { id: "2x1-80mm", label: "2×1 সাইজ (80mm)", paperCssSize: "80mm auto", contentWidthMm: 74, minHeightMm: 40, previewWidthPx: 320, previewMinHeightPx: 175, scaleFactor: 1.05 },
+  { id: "2x2", label: "2×2 সাইজ", paperCssSize: "62mm 62mm", contentWidthMm: 58, minHeightMm: 58, previewWidthPx: 268, previewMinHeightPx: 268, scaleFactor: 1.0 },
+  { id: "2x3", label: "2×3 সাইজ", paperCssSize: "62mm 93mm", contentWidthMm: 58, minHeightMm: 88, previewWidthPx: 268, previewMinHeightPx: 390, scaleFactor: 1.0 },
+  { id: "3x2", label: "3×2 সাইজ", paperCssSize: "84mm 56mm", contentWidthMm: 80, minHeightMm: 52, previewWidthPx: 336, previewMinHeightPx: 224, scaleFactor: 1.05 },
+  { id: "3x3", label: "3×3 সাইজ", paperCssSize: "84mm 84mm", contentWidthMm: 80, minHeightMm: 80, previewWidthPx: 336, previewMinHeightPx: 336, scaleFactor: 1.08 },
+  { id: "58mm", label: "58mm থার্মাল স্লিপ", paperCssSize: "58mm auto", contentWidthMm: 54, minHeightMm: 48, previewWidthPx: 248, previewMinHeightPx: 220, scaleFactor: 0.96 },
+  { id: "80mm", label: "80mm থার্মাল স্লিপ", paperCssSize: "80mm auto", contentWidthMm: 74, minHeightMm: 54, previewWidthPx: 304, previewMinHeightPx: 230, scaleFactor: 1.02 },
+  { id: "a5", label: "A5 সাইজ স্লিপ", paperCssSize: "A5 portrait", contentWidthMm: 136, minHeightMm: 190, previewWidthPx: 330, previewMinHeightPx: 440, scaleFactor: 1.12 },
+  { id: "a4", label: "A4 সাইজ স্লিপ", paperCssSize: "A4 portrait", contentWidthMm: 185, minHeightMm: 260, previewWidthPx: 348, previewMinHeightPx: 480, scaleFactor: 1.18 },
 ];
 
 const WATERMARK_STORAGE_KEY = "voter_mini_print_marka_logo_v1";
@@ -74,12 +76,12 @@ const CUSTOM_BANNER_ENABLED_KEY = "voter_mini_print_custom_banner_enabled_v1";
 const PRINT_SIZE_STORAGE_KEY = "voter_mini_print_preset_size_v1";
 const SLIP_SCALE_STORAGE_KEY = "voter_mini_print_slip_scale_v1";
 
-function getNameAdjustFactor(name?: string): number {
+function getNameScale(name?: string): number {
   const len = (name || "").trim().length;
-  if (len >= 34) return 0.72;
-  if (len >= 27) return 0.79;
-  if (len >= 21) return 0.87;
-  if (len >= 16) return 0.94;
+  if (len >= 34) return 0.68;
+  if (len >= 28) return 0.75;
+  if (len >= 22) return 0.82;
+  if (len >= 17) return 0.9;
   return 1;
 }
 
@@ -98,7 +100,7 @@ export default function MiniPrintModal({
   const currentVoter = slipList[activeIndex] || voter;
 
   const [selectedSize, setSelectedSize] = useState<PrintPresetSize>("2x1-58mm");
-  const [slipScale, setSlipScale] = useState<number>(1);
+  const [slipScale, setSlipScale] = useState<number>(1); // Default 100%
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
   const [watermarkUrl, setWatermarkUrl] = useState<string | null>(null);
   const [watermarkOpacity, setWatermarkOpacity] = useState<number>(0.15);
@@ -165,7 +167,8 @@ export default function MiniPrintModal({
     [selectedSize]
   );
 
-  const effectiveScale = useMemo(
+  // স্লাইডারে ডিফল্ট 100% দেখাতে slipScale * 100 ব্যবহার হবে; প্রিন্টে সাইজ ফ্যাক্টর যুক্ত হবে
+  const printScale = useMemo(
     () => Number((slipScale * activeSizeConfig.scaleFactor).toFixed(2)),
     [slipScale, activeSizeConfig.scaleFactor]
   );
@@ -306,16 +309,17 @@ export default function MiniPrintModal({
     [currentVoter, fields, notesByUid]
   );
 
-  const currentNameFactor = useMemo(
-    () => getNameAdjustFactor(currentVoter.name),
+  const currentNameScale = useMemo(
+    () => getNameScale(currentVoter.name),
     [currentVoter.name]
   );
 
   const handleCustomPrint = () => {
     const printWidthMm = activeSizeConfig.contentWidthMm;
-    const s = effectiveScale;
+    const minHeightMm = activeSizeConfig.minHeightMm;
+    const s = printScale;
     const maxLogoWPercent = Math.min(95, Math.round(62 * watermarkScale));
-    const maxLogoHPercent = Math.min(95, Math.round(74 * watermarkScale));
+    const maxLogoHPercent = Math.min(95, Math.round(76 * watermarkScale));
 
     const watermarkBlock = watermarkUrl
       ? `<img src="${watermarkUrl}" alt="Watermark" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);max-width:${maxLogoWPercent}%;max-height:${maxLogoHPercent}%;opacity:${watermarkOpacity};pointer-events:none;z-index:0;" />`
@@ -324,11 +328,11 @@ export default function MiniPrintModal({
     const slipsMarkup = slipList
       .map((itemVoter, idx) => {
         const rows = buildRowsForVoter(itemVoter);
-        const nameFactor = getNameAdjustFactor(itemVoter.name);
-        const nameFontPx = (9.8 * s * nameFactor).toFixed(1);
+        const nameScale = getNameScale(itemVoter.name);
+        const nameFontPx = (10.5 * s * nameScale).toFixed(1);
 
         return `
-          <div class="slip-page ${idx > 0 ? "page-break" : ""}">
+          <div class="slip-page ${idx > 0 ? "page-break" : ""}" style="min-height:${minHeightMm}mm;">
             <div class="title-pill">ভোটার তথ্য স্লিপ</div>
             <div class="sub-title">নির্বাচন কমিশনের তথ্য অনুযায়ী যাচাই করুন</div>
             <div class="middle-watermark-zone">
@@ -341,7 +345,7 @@ export default function MiniPrintModal({
                         <tr>
                           <td class="lbl-cell">${r.icon} ${r.label}</td>
                           <td class="col-cell">:</td>
-                          <td class="val-cell ${r.isName ? "name-cell" : ""}" style="${
+                          <td class="val-cell ${r.isName ? "name-single-line" : ""}" style="${
                         r.isName ? `font-size:${nameFontPx}px;` : ""
                       }">${r.value}</td>
                         </tr>
@@ -365,22 +369,22 @@ export default function MiniPrintModal({
         <meta charset="utf-8" />
         <title>Voter Slip</title>
         <style>
-          @page { size: ${activeSizeConfig.paperCssSize}; margin: 0.8mm; }
+          @page { size: ${activeSizeConfig.paperCssSize}; margin: 1.5mm; }
           * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-          body { font-family: "Noto Sans Bengali", "Hind Siliguri", Arial, sans-serif; width: ${printWidthMm}mm; margin: 0 auto; padding: 0.8mm; color: #000; background: #fff; filter: grayscale(100%); }
-          .slip-page { padding-bottom: 1.5mm; }
+          body { font-family: "Noto Sans Bengali", "Hind Siliguri", Arial, sans-serif; width: ${printWidthMm}mm; margin: 0 auto; padding: 1.5mm; color: #000; background: #fff; filter: grayscale(100%); }
+          .slip-page { display: flex; flex-direction: column; justify-content: space-between; padding-bottom: 2mm; }
           .page-break { page-break-before: always; break-before: page; }
-          .title-pill { background: #000; color: #fff; font-size: ${(10.8 * s).toFixed(1)}px; font-weight: 900; padding: ${(1.8 * s).toFixed(1)}px ${(8 * s).toFixed(1)}px; border-radius: 9999px; text-align: center; line-height: 1.15; }
-          .sub-title { margin-top: ${(1.5 * s).toFixed(1)}px; font-size: ${(8 * s).toFixed(1)}px; font-weight: 700; text-align: center; line-height: 1.15; }
-          .middle-watermark-zone { position: relative; margin-top: ${(2.5 * s).toFixed(1)}px; padding: ${(1.5 * s).toFixed(1)}px 0; overflow: hidden; }
+          .title-pill { background: #000; color: #fff; font-size: ${(11.5 * s).toFixed(1)}px; font-weight: 900; padding: ${(2.5 * s).toFixed(1)}px ${(9 * s).toFixed(1)}px; border-radius: 9999px; text-align: center; line-height: 1.2; }
+          .sub-title { margin-top: ${(2 * s).toFixed(1)}px; font-size: ${(8.5 * s).toFixed(1)}px; font-weight: 700; text-align: center; line-height: 1.2; }
+          .middle-watermark-zone { position: relative; margin-top: ${(4 * s).toFixed(1)}px; padding: ${(2 * s).toFixed(1)}px 0; overflow: hidden; flex: 1; }
           .info-table { position: relative; z-index: 1; width: 100%; border-collapse: collapse; }
-          .info-table td { vertical-align: top; padding: ${(1.2 * s).toFixed(1)}px 1px; font-size: ${(9.3 * s).toFixed(1)}px; line-height: 1.22; }
+          .info-table td { vertical-align: top; padding: ${(2 * s).toFixed(1)}px 1px; font-size: ${(10 * s).toFixed(1)}px; line-height: 1.3; }
           .lbl-cell { width: 42%; font-weight: 700; white-space: nowrap; }
           .col-cell { width: 4%; font-weight: 900; text-align: center; }
           .val-cell { width: 54%; font-weight: 900; overflow-wrap: anywhere; }
-          .name-cell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.2px; }
-          .banner-row { margin-top: ${(3 * s).toFixed(1)}px; padding-top: ${(2 * s).toFixed(1)}px; border-top: 1px dashed #000; text-align: center; font-size: ${(8.6 * s).toFixed(1)}px; font-weight: 800; line-height: 1.18; }
-          .slip-footer { margin-top: ${(2 * s).toFixed(1)}px; text-align: center; font-size: ${(7.3 * s).toFixed(1)}px; color: #222; line-height: 1.1; }
+          .name-single-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.2px; }
+          .banner-row { margin-top: ${(4 * s).toFixed(1)}px; padding-top: ${(3 * s).toFixed(1)}px; border-top: 1px dashed #000; text-align: center; font-size: ${(9 * s).toFixed(1)}px; font-weight: 800; line-height: 1.25; }
+          .slip-footer { margin-top: ${(3 * s).toFixed(1)}px; text-align: center; font-size: ${(7.8 * s).toFixed(1)}px; color: #222; }
         </style>
       </head>
       <body>${slipsMarkup}<script>window.onload = function () { window.print(); };</script></body>
@@ -430,7 +434,8 @@ export default function MiniPrintModal({
   ];
 
   const previewWidthPx = Math.round(activeSizeConfig.previewWidthPx * slipScale);
-  const previewLogoMaxH = Math.min(95, Math.round(78 * watermarkScale));
+  const previewMinHeightPx = Math.round(activeSizeConfig.previewMinHeightPx * slipScale);
+  const previewLogoMaxH = Math.min(95, Math.round(80 * watermarkScale));
   const previewLogoMaxW = Math.min(95, Math.round(68 * watermarkScale));
 
   return (
@@ -503,7 +508,7 @@ export default function MiniPrintModal({
           </select>
           <div className="flex items-center justify-between gap-2.5 pt-2 border-t border-emerald-200/70">
             <span className="text-[11px] font-bold text-slate-700 shrink-0">
-              টেক্সট ও সাইজ (Auto):
+              সাইজ স্কেল (Auto):
             </span>
             <input
               type="range"
@@ -514,8 +519,8 @@ export default function MiniPrintModal({
               onChange={(e) => handleScaleChange(Number(e.target.value))}
               className="w-28 accent-emerald-700 cursor-pointer"
             />
-            <span className="text-[11px] font-mono font-extrabold text-emerald-900 w-10 text-right shrink-0">
-              {Math.round(effectiveScale * 100)}%
+            <span className="text-[11px] font-mono font-extrabold text-emerald-900 w-11 text-right shrink-0">
+              {Math.round(slipScale * 100)}%
             </span>
           </div>
         </div>
@@ -632,85 +637,90 @@ export default function MiniPrintModal({
           })}
         </div>
 
-        <div className="mb-4 rounded-2xl border border-emerald-200/80 bg-slate-100/80 p-3 flex justify-center overflow-x-auto">
+        <div className="mb-4 rounded-2xl border border-emerald-200/80 bg-slate-100/80 p-3.5 flex justify-center overflow-x-auto">
           <div
-            style={{ width: `${previewWidthPx}px` }}
-            className="shrink-0 bg-white text-black border border-black/30 rounded-xl px-2.5 py-2 shadow-sm grayscale"
+            style={{
+              width: `${previewWidthPx}px`,
+              minHeight: `${previewMinHeightPx}px`,
+            }}
+            className="shrink-0 bg-white text-black border border-black/30 rounded-xl p-3 shadow-sm grayscale flex flex-col justify-between transition-all"
           >
-            <div
-              style={{ fontSize: `${Math.max(11, Math.round(13.5 * effectiveScale))}px` }}
-              className="rounded-full bg-black text-white font-black py-0.5 px-2.5 text-center leading-tight"
-            >
-              ভোটার তথ্য স্লিপ
-            </div>
-            <p
-              style={{ fontSize: `${Math.max(8, Math.round(9 * effectiveScale))}px` }}
-              className="mt-0.5 font-bold text-black text-center leading-tight"
-            >
-              নির্বাচন কমিশনের তথ্য অনুযায়ী যাচাই করুন
-            </p>
-            <div
-              style={{
-                minHeight: `${Math.round(64 * effectiveScale)}px`,
-                fontSize: `${Math.max(9.5, Math.round(10.5 * effectiveScale))}px`,
-              }}
-              className="relative mt-1 py-0.5 overflow-hidden space-y-0.5 leading-tight"
-            >
-              {watermarkUrl && (
-                <img
-                  src={watermarkUrl}
-                  alt="Watermark Preview"
-                  style={{
-                    opacity: watermarkOpacity,
-                    maxHeight: `${previewLogoMaxH}%`,
-                    maxWidth: `${previewLogoMaxW}%`,
-                  }}
-                  className="pointer-events-none absolute inset-0 m-auto object-contain z-0"
-                />
-              )}
-              <div className="relative z-10 space-y-0.5">
-                {slipRows.map((row) => (
-                  <div key={row.label} className="grid grid-cols-12 gap-1 items-center">
-                    <span className="col-span-5 font-bold text-black flex items-center gap-1 whitespace-nowrap">
-                      <span>{row.icon}</span>
-                      <span className="truncate">{row.label}</span>
-                    </span>
-                    <span className="col-span-1 font-extrabold text-center text-black">:</span>
-                    <span
-                      style={
-                        row.isName
-                          ? {
-                              fontSize: `${Math.max(
-                                9,
-                                Math.round(11 * effectiveScale * currentNameFactor)
-                              )}px`,
-                            }
-                          : undefined
-                      }
-                      className={`col-span-6 font-extrabold text-black ${
-                        row.isName ? "truncate" : "break-words"
-                      }`}
-                    >
-                      {row.value}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-            {activeBanner && (
+            <div>
               <div
-                style={{ fontSize: `${Math.max(9, Math.round(10 * effectiveScale))}px` }}
-                className="mt-1 pt-1 border-t border-dashed border-black text-center font-extrabold text-black leading-tight"
+                style={{ fontSize: `${Math.max(12, Math.round(14.5 * slipScale))}px` }}
+                className="rounded-full bg-black text-white font-black py-1 px-3 text-center leading-tight"
               >
-                {activeBanner}
+                ভোটার তথ্য স্লিপ
               </div>
-            )}
-            <p
-              style={{ fontSize: `${Math.max(7.5, Math.round(8.5 * effectiveScale))}px` }}
-              className="mt-0.5 text-center text-neutral-700 leading-tight"
-            >
-              Developed by Rakib Hasan
-            </p>
+              <p
+                style={{ fontSize: `${Math.max(8.5, Math.round(9.8 * slipScale))}px` }}
+                className="mt-1 font-bold text-black text-center leading-tight"
+              >
+                নির্বাচন কমিশনের তথ্য অনুযায়ী যাচাই করুন
+              </p>
+              <div
+                style={{ fontSize: `${Math.max(10, Math.round(11.5 * slipScale))}px` }}
+                className="relative mt-2 py-1 overflow-hidden space-y-1.5 leading-snug"
+              >
+                {watermarkUrl && (
+                  <img
+                    src={watermarkUrl}
+                    alt="Watermark Preview"
+                    style={{
+                      opacity: watermarkOpacity,
+                      maxHeight: `${previewLogoMaxH}%`,
+                      maxWidth: `${previewLogoMaxW}%`,
+                    }}
+                    className="pointer-events-none absolute inset-0 m-auto object-contain z-0"
+                  />
+                )}
+                <div className="relative z-10 space-y-1.5">
+                  {slipRows.map((row) => (
+                    <div key={row.label} className="grid grid-cols-12 gap-1 items-center">
+                      <span className="col-span-5 font-bold text-black flex items-center gap-1 whitespace-nowrap">
+                        <span>{row.icon}</span>
+                        <span className="truncate">{row.label}</span>
+                      </span>
+                      <span className="col-span-1 font-extrabold text-center text-black">:</span>
+                      <span
+                        style={
+                          row.isName
+                            ? {
+                                fontSize: `${Math.max(
+                                  9,
+                                  Math.round(11.5 * slipScale * currentNameScale)
+                                )}px`,
+                              }
+                            : undefined
+                        }
+                        className={`col-span-6 font-extrabold text-black ${
+                          row.isName ? "whitespace-nowrap overflow-hidden text-ellipsis" : "break-words"
+                        }`}
+                      >
+                        {row.value}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              {activeBanner && (
+                <div
+                  style={{ fontSize: `${Math.max(9.5, Math.round(10.8 * slipScale))}px` }}
+                  className="mt-2 pt-1.5 border-t border-dashed border-black text-center font-extrabold text-black leading-snug"
+                >
+                  {activeBanner}
+                </div>
+              )}
+              <p
+                style={{ fontSize: `${Math.max(8, Math.round(9.2 * slipScale))}px` }}
+                className="mt-1 text-center text-neutral-700 leading-tight"
+              >
+                Developed by Rakib Hasan
+              </p>
+            </div>
           </div>
         </div>
 

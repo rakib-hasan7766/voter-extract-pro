@@ -1,1902 +1,712 @@
 "use client";
 
-import { useState, useRef, useEffect, useMemo } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Search,
-  UserCheck,
-  Copy,
-  Check,
-  CheckCircle2,
-  Trash2,
-  MapPin,
-  Calendar,
-  Briefcase,
-  Users,
-  User,
-  FilePlus2,
-  Loader2,
-  FileText,
-  AlertTriangle,
-  X,
-  SlidersHorizontal,
-  ChevronDown,
-  Layers,
-  Sparkles,
-  Mic,
-  MicOff,
-  Star,
-  HeartHandshake,
   Printer,
-  StickyNote,
-  CheckSquare,
-  Square,
+  Share2,
+  X,
+  Check,
+  ImagePlus,
+  Trash2,
+  Sparkles,
+  MessageSquarePlus,
+  Maximize2,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
-import { ProcessingStatus } from "@/types/voter";
 import { VoterWithSource } from "@/app/page";
-import { AreaWorkspace } from "@/lib/voterStorage";
-import MiniPrintModal from "@/components/MiniPrintModal";
 
-interface VoterSearchDashboardProps {
-  voters: VoterWithSource[];
-  loadedFiles: string[];
-  status: ProcessingStatus;
-  activeFileLabel: string;
-  areas?: AreaWorkspace[];
-  activeAreaId?: string;
-  onSelectArea?: (id: string) => void;
-  onAddArea?: () => void;
-  onRenameArea?: (id: string, newName: string) => void;
-  onDeleteArea?: (id: string) => void;
-  onAddMoreFiles: (files: File[]) => void;
-  onRemoveFile: (fileName: string) => void;
-  onRemoveVoter: (uid: string) => void;
-  onToggleStar: (uid: string) => void;
-  onToggleSerialGiven: (uid: string) => void;
-  onClear: () => void;
-}
-
-type RelationType =
-  | "আপন ভাই / বোন"
-  | "সম্ভাব্য বোন / ভাই"
-  | "সম্ভাব্য ভাই / বোন"
-  | "মা"
-  | "বাবা"
-  | "স্বামী / স্ত্রী"
-  | "সন্তান";
-
-interface FamilyMemberRelation {
+export interface MiniPrintModalProps {
   voter: VoterWithSource;
-  relation: RelationType;
+  voters?: VoterWithSource[];
+  notesByUid?: Record<string, string>;
+  areaName?: string;
+  onClose: () => void;
 }
 
-const ITEMS_PER_PAGE = 20;
-const SEARCH_DEBOUNCE_MS = 180;
-const CARD_NOTES_STORAGE_KEY = "voter_extract_card_notes_v1";
+type PrintPresetSize =
+  | "2x1-58mm"
+  | "2x1-80mm"
+  | "2x2"
+  | "2x3"
+  | "3x2"
+  | "3x3"
+  | "58mm"
+  | "80mm"
+  | "a5"
+  | "a4";
 
-function toAsciiDigits(input: string): string {
-  const bnDigits: Record<string, string> = {
-    "০": "0",
-    "১": "1",
-    "২": "2",
-    "৩": "3",
-    "৪": "4",
-    "৫": "5",
-    "৬": "6",
-    "৭": "7",
-    "৮": "8",
-    "৯": "9",
-  };
-  return input.replace(/[০-৯]/g, (d) => bnDigits[d] || d);
+interface PrintFieldOptions {
+  serial: boolean;
+  fatherOrHusband: boolean;
+  motherName: boolean;
+  address: boolean;
+  note: boolean;
 }
 
-function normalizeBanglaText(input: string): string {
-  if (!input || input === "-" || input === "অস্পষ্ট") return "";
-  let s = input.toLowerCase().trim();
-
-  s = s
-    .replace(/মোছাঃ|মোছা\.|মোছাম্মৎ|মোসাম্মৎ/g, "মোছা")
-    .replace(/মোহাম্মদ|মোহাম্মাদ|মোহাঃ|মোঃ|মো\./g, "মো")
-    .replace(/আব্দুল|আবদুল|আঃ/g, "আবদুল")
-    .replace(/আব্দুর|আবদুর/g, "আবদুর")
-    .replace(/আব্দুস|আবদুস/g, "আবদুস")
-    .replace(/আলহাজ্ব|আলহাজ|হাজী|মৃত/g, "");
-
-  s = s.replace(/[।,.\-:ঃ()\[\]{}"'ঁ=]/g, " ");
-
-  s = s
-    .replace(/ী/g, "ি")
-    .replace(/ঈ/g, "ই")
-    .replace(/ূ/g, "ু")
-    .replace(/ঊ/g, "উ")
-    .replace(/[শষ]/g, "স")
-    .replace(/য/g, "জ")
-    .replace(/ণ/g, "ন")
-    .replace(/[ড়ঢ়]/g, "র")
-    .replace(/ং/g, "ঙ")
-    .replace(/ৎ/g, "ত")
-    .replace(/ক্ষ/g, "খ")
-    .replace(/জ্ঞ/g, "গ")
-    .replace(/্য/g, "")
-    .replace(/্ব/g, "")
-    .replace(/্/g, "");
-
-  s = toAsciiDigits(s);
-
-  return s.replace(/\s+/g, " ").trim();
+interface PrintSizeConfig {
+  id: PrintPresetSize;
+  label: string;
+  paperCssSize: string;
+  contentWidthMm: number;
+  previewWidthPx: number;
+  scaleFactor: number;
 }
 
-function getCorePersonName(name: string): string {
-  const norm = normalizeBanglaText(name);
-  if (!norm) return "";
-  return norm
-    .replace(/^(মোছা|মো|মিস|মিসেস|শ্রী|শ্রীমতি)\s+/g, "")
-    .replace(
-      /\s+(বিবি|বেগম|খাতুন|আক্তার|আকতার|নেছা|বেওয়া|প্রাং|সরকার|ফকির|আকন্দ|মন্ডল|মোল্লা|সেখ|শেখ|মিয়া|সাকিদার|জায়দার|দপ্তরী|খা|খাঁ|শাহ|সা|মজদু)$/g,
-      ""
-    )
-    .trim();
-}
+const PRINT_SIZE_OPTIONS: PrintSizeConfig[] = [
+  { id: "2x1-58mm", label: "2×1 সাইজ (58mm)", paperCssSize: "58mm auto", contentWidthMm: 54, previewWidthPx: 276, scaleFactor: 1.05 },
+  { id: "2x1-80mm", label: "2×1 সাইজ (80mm)", paperCssSize: "80mm auto", contentWidthMm: 74, previewWidthPx: 320, scaleFactor: 1.15 },
+  { id: "2x2", label: "2×2 সাইজ", paperCssSize: "62mm auto", contentWidthMm: 58, previewWidthPx: 268, scaleFactor: 1.02 },
+  { id: "2x3", label: "2×3 সাইজ", paperCssSize: "65mm auto", contentWidthMm: 61, previewWidthPx: 280, scaleFactor: 1.06 },
+  { id: "3x2", label: "3×2 সাইজ", paperCssSize: "78mm auto", contentWidthMm: 74, previewWidthPx: 324, scaleFactor: 1.16 },
+  { id: "3x3", label: "3×3 সাইজ", paperCssSize: "82mm auto", contentWidthMm: 78, previewWidthPx: 340, scaleFactor: 1.22 },
+  { id: "58mm", label: "58mm থার্মাল স্লিপ", paperCssSize: "58mm auto", contentWidthMm: 52, previewWidthPx: 232, scaleFactor: 0.92 },
+  { id: "80mm", label: "80mm থার্মাল স্লিপ", paperCssSize: "80mm auto", contentWidthMm: 72, previewWidthPx: 288, scaleFactor: 1.04 },
+  { id: "a5", label: "A5 সাইজ স্লিপ", paperCssSize: "A5 portrait", contentWidthMm: 136, previewWidthPx: 332, scaleFactor: 1.2 },
+  { id: "a4", label: "A4 সাইজ স্লিপ", paperCssSize: "A4 portrait", contentWidthMm: 185, previewWidthPx: 350, scaleFactor: 1.28 },
+];
 
-function extractBirthYear(dob: string): number | null {
-  if (!dob) return null;
-  const eng = toAsciiDigits(dob);
-  const match = eng.match(/(19\d{2}|20\d{2})/);
-  return match ? parseInt(match[1], 10) : null;
-}
+const WATERMARK_STORAGE_KEY = "voter_mini_print_marka_logo_v1";
+const WATERMARK_OPACITY_STORAGE_KEY = "voter_mini_print_marka_opacity_v1";
+const WATERMARK_SCALE_STORAGE_KEY = "voter_mini_print_marka_scale_v1";
+const CUSTOM_BANNER_STORAGE_KEY = "voter_mini_print_custom_banner_v1";
+const CUSTOM_BANNER_ENABLED_KEY = "voter_mini_print_custom_banner_enabled_v1";
+const PRINT_SIZE_STORAGE_KEY = "voter_mini_print_preset_size_v1";
+const SLIP_SCALE_STORAGE_KEY = "voter_mini_print_slip_scale_v1";
 
-function levenshteinDistance(a: string, b: string): number {
-  if (a === b) return 0;
-  if (!a.length) return b.length;
-  if (!b.length) return a.length;
+export default function MiniPrintModal({
+  voter,
+  voters,
+  notesByUid,
+  onClose,
+}: MiniPrintModalProps) {
+  const slipList = useMemo<VoterWithSource[]>(() => {
+    if (Array.isArray(voters) && voters.length > 0) return voters;
+    return [voter];
+  }, [voters, voter]);
 
-  const matrix: number[][] = Array.from({ length: a.length + 1 }, () =>
-    new Array(b.length + 1).fill(0)
+  const [activeIndex, setActiveIndex] = useState<number>(0);
+  const currentVoter = slipList[activeIndex] || voter;
+
+  const [selectedSize, setSelectedSize] = useState<PrintPresetSize>("2x1-58mm");
+  const [slipScale, setSlipScale] = useState<number>(1);
+  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+  const [watermarkUrl, setWatermarkUrl] = useState<string | null>(null);
+  const [watermarkOpacity, setWatermarkOpacity] = useState<number>(0.15);
+  const [watermarkScale, setWatermarkScale] = useState<number>(1);
+  const [customBannerText, setCustomBannerText] = useState<string>(
+    "ভোট দিন, আপনার অধিকার নিশ্চিত করুন"
+  );
+  const [isBannerEnabled, setIsBannerEnabled] = useState<boolean>(true);
+
+  const markaInputRef = useRef<HTMLInputElement>(null);
+
+  const [fields, setFields] = useState<PrintFieldOptions>({
+    serial: true,
+    fatherOrHusband: true,
+    motherName: true,
+    address: true,
+    note: true,
+  });
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [slipList.length, voter._uid]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const savedSize = window.localStorage.getItem(PRINT_SIZE_STORAGE_KEY);
+    if (savedSize && PRINT_SIZE_OPTIONS.some((item) => item.id === savedSize)) {
+      setSelectedSize(savedSize as PrintPresetSize);
+    }
+    const savedLogo = window.localStorage.getItem(WATERMARK_STORAGE_KEY);
+    if (savedLogo) setWatermarkUrl(savedLogo);
+
+    const savedOpacity = window.localStorage.getItem(WATERMARK_OPACITY_STORAGE_KEY);
+    if (savedOpacity !== null) {
+      const parsed = Number(savedOpacity);
+      if (!Number.isNaN(parsed) && parsed >= 0.05 && parsed <= 0.35) {
+        setWatermarkOpacity(parsed);
+      }
+    }
+    const savedLogoScale = window.localStorage.getItem(WATERMARK_SCALE_STORAGE_KEY);
+    if (savedLogoScale !== null) {
+      const parsedLogoScale = Number(savedLogoScale);
+      if (!Number.isNaN(parsedLogoScale) && parsedLogoScale >= 0.4 && parsedLogoScale <= 1.5) {
+        setWatermarkScale(parsedLogoScale);
+      }
+    }
+    const savedScale = window.localStorage.getItem(SLIP_SCALE_STORAGE_KEY);
+    if (savedScale !== null) {
+      const parsedScale = Number(savedScale);
+      if (!Number.isNaN(parsedScale) && parsedScale >= 0.75 && parsedScale <= 1.35) {
+        setSlipScale(parsedScale);
+      }
+    }
+    const savedBanner = window.localStorage.getItem(CUSTOM_BANNER_STORAGE_KEY);
+    if (savedBanner !== null) setCustomBannerText(savedBanner);
+
+    const savedEnabled = window.localStorage.getItem(CUSTOM_BANNER_ENABLED_KEY);
+    if (savedEnabled !== null) setIsBannerEnabled(savedEnabled === "true");
+  }, []);
+
+  const activeSizeConfig = useMemo(
+    () => PRINT_SIZE_OPTIONS.find((item) => item.id === selectedSize) || PRINT_SIZE_OPTIONS[0],
+    [selectedSize]
   );
 
-  for (let i = 0; i <= a.length; i++) matrix[i][0] = i;
-  for (let j = 0; j <= b.length; j++) matrix[0][j] = j;
+  const effectiveScale = useMemo(
+    () => Number((slipScale * activeSizeConfig.scaleFactor).toFixed(2)),
+    [slipScale, activeSizeConfig.scaleFactor]
+  );
 
-  for (let i = 1; i <= a.length; i++) {
-    for (let j = 1; j <= b.length; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      matrix[i][j] = Math.min(
-        matrix[i - 1][j] + 1,
-        matrix[i][j - 1] + 1,
-        matrix[i - 1][j - 1] + cost
-      );
+  const handleSizeChange = (nextSize: PrintPresetSize) => {
+    setSelectedSize(nextSize);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(PRINT_SIZE_STORAGE_KEY, nextSize);
+      } catch {}
     }
-  }
-  return matrix[a.length][b.length];
-}
-
-function isSamePersonName(coreA: string, coreB: string): boolean {
-  if (!coreA || !coreB || coreA.length < 3 || coreB.length < 3) return false;
-  if (coreA === coreB) return true;
-
-  const noSpaceA = coreA.replace(/\s+/g, "");
-  const noSpaceB = coreB.replace(/\s+/g, "");
-  if (noSpaceA === noSpaceB) return true;
-
-  if (Math.abs(noSpaceA.length - noSpaceB.length) <= 1 && noSpaceA.length >= 5) {
-    return levenshteinDistance(noSpaceA, noSpaceB) <= 1;
-  }
-
-  return false;
-}
-
-function computeFamilyForTarget(
-  target: VoterWithSource,
-  targetUid: string,
-  allPrepared: {
-    uid: string;
-    voter: VoterWithSource;
-    coreName: string;
-    coreFather: string;
-    coreMother: string;
-    birthYear: number | null;
-  }[]
-): FamilyMemberRelation[] {
-  const aCoreName = getCorePersonName(target.name);
-  const aCoreFather = getCorePersonName(target.fatherName);
-  const aCoreMother = getCorePersonName(target.motherName);
-  const aBirthYear = extractBirthYear(target.dob);
-
-  const relations: FamilyMemberRelation[] = [];
-  const addedUids = new Set<string>();
-
-  const pushRel = (member: VoterWithSource, mUid: string, relation: RelationType) => {
-    if (mUid === targetUid || addedUids.has(mUid)) return;
-    addedUids.add(mUid);
-    relations.push({ voter: member, relation });
   };
 
-  for (let j = 0; j < allPrepared.length; j++) {
-    const b = allPrepared[j];
-    if (b.uid === targetUid) continue;
-
-    const fatherMatch = isSamePersonName(aCoreFather, b.coreFather);
-    const motherMatch = isSamePersonName(aCoreMother, b.coreMother);
-    const yearDiff =
-      aBirthYear !== null && b.birthYear !== null
-        ? Math.abs(aBirthYear - b.birthYear)
-        : null;
-
-    if (fatherMatch && motherMatch) {
-      pushRel(b.voter, b.uid, "আপন ভাই / বোন");
-      continue;
+  const handleScaleChange = (value: number) => {
+    setSlipScale(value);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(SLIP_SCALE_STORAGE_KEY, String(value));
+      } catch {}
     }
+  };
 
-    if (motherMatch && aCoreMother.length >= 3 && (yearDiff === null || yearDiff <= 25)) {
-      pushRel(b.voter, b.uid, "সম্ভাব্য বোন / ভাই");
-      continue;
+  const handleOpacityChange = (value: number) => {
+    setWatermarkOpacity(value);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(WATERMARK_OPACITY_STORAGE_KEY, String(value));
+      } catch {}
     }
+  };
 
-    if (fatherMatch && aCoreFather.length >= 3 && (yearDiff === null || yearDiff <= 20)) {
-      pushRel(b.voter, b.uid, "সম্ভাব্য ভাই / বোন");
-      continue;
+  const handleWatermarkScaleChange = (value: number) => {
+    setWatermarkScale(value);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(WATERMARK_SCALE_STORAGE_KEY, String(value));
+      } catch {}
     }
+  };
 
-    if (
-      isSamePersonName(aCoreMother, b.coreName) &&
-      (aBirthYear === null || b.birthYear === null || aBirthYear - b.birthYear >= 2)
-    ) {
-      pushRel(b.voter, b.uid, "মা");
-      continue;
+  const handleBannerChange = (value: string) => {
+    setCustomBannerText(value);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(CUSTOM_BANNER_STORAGE_KEY, value);
+      } catch {}
     }
+  };
 
-    if (isSamePersonName(aCoreFather, b.coreName)) {
-      if (aBirthYear !== null && b.birthYear !== null && aBirthYear - b.birthYear >= 3) {
-        pushRel(b.voter, b.uid, "বাবা");
-      } else {
-        pushRel(b.voter, b.uid, "স্বামী / স্ত্রী");
-      }
-      continue;
+  const handleToggleBannerEnabled = () => {
+    const next = !isBannerEnabled;
+    setIsBannerEnabled(next);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(CUSTOM_BANNER_ENABLED_KEY, String(next));
+      } catch {}
     }
+  };
 
-    if (
-      (isSamePersonName(aCoreName, b.coreFather) ||
-        isSamePersonName(aCoreName, b.coreMother)) &&
-      (aBirthYear === null || b.birthYear === null || b.birthYear - aBirthYear >= 2)
-    ) {
-      pushRel(b.voter, b.uid, "সন্তান");
-      continue;
-    }
+  const handleMarkaUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !file.type.startsWith("image/")) return;
 
-    if (
-      isSamePersonName(aCoreName, b.coreFather) &&
-      yearDiff !== null &&
-      yearDiff < 3
-    ) {
-      pushRel(b.voter, b.uid, "স্বামী / স্ত্রী");
-      continue;
-    }
-  }
-
-  return relations;
-}
-
-function matchSerialNumber(serial: string, rawQuery: string): { score: number; isFuzzy: boolean } {
-  const cleanSerial = toAsciiDigits(String(serial || "")).replace(/^#/, "").trim();
-  const cleanQuery = toAsciiDigits(rawQuery).replace(/^#/, "").trim();
-  if (!cleanSerial || !cleanQuery) return { score: 0, isFuzzy: false };
-
-  if (cleanSerial === cleanQuery) return { score: 100, isFuzzy: false };
-  if (cleanSerial.startsWith(cleanQuery)) return { score: 92, isFuzzy: false };
-  if (cleanSerial.includes(cleanQuery)) return { score: 85, isFuzzy: true };
-
-  const numSerial = parseInt(cleanSerial, 10);
-  const numQuery = parseInt(cleanQuery, 10);
-  if (!Number.isNaN(numSerial) && !Number.isNaN(numQuery) && numSerial === numQuery) {
-    return { score: 98, isFuzzy: false };
-  }
-
-  return { score: 0, isFuzzy: false };
-}
-
-function getFuzzyMatchScore(
-  rawTarget: string,
-  rawQuery: string,
-  normQuery: string
-): { score: number; isFuzzy: boolean } {
-  if (!rawTarget || !rawQuery) return { score: 0, isFuzzy: false };
-
-  const targetLower = rawTarget.toLowerCase();
-  const queryLower = rawQuery.toLowerCase();
-
-  if (targetLower.includes(queryLower)) {
-    const startsWith = targetLower.startsWith(queryLower);
-    return { score: startsWith ? 100 : 90, isFuzzy: false };
-  }
-
-  const normTarget = normalizeBanglaText(rawTarget);
-  if (normQuery && normTarget.includes(normQuery)) {
-    return { score: 80, isFuzzy: true };
-  }
-
-  const queryWords = normQuery.split(" ").filter((w) => w.length >= 2);
-  const targetWords = normTarget.split(" ").filter((w) => w.length >= 2);
-
-  if (queryWords.length === 0 || targetWords.length === 0) {
-    return { score: 0, isFuzzy: false };
-  }
-
-  let totalWordScore = 0;
-  let matchedWordsCount = 0;
-
-  for (const qw of queryWords) {
-    let bestForThisWord = 0;
-
-    for (const tw of targetWords) {
-      if (tw.includes(qw) || qw.includes(tw)) {
-        bestForThisWord = Math.max(bestForThisWord, 75);
-        continue;
-      }
-
-      const maxAllowedErrors = qw.length <= 3 ? 1 : qw.length <= 6 ? 2 : 3;
-      const dist = levenshteinDistance(qw, tw);
-
-      if (dist <= maxAllowedErrors) {
-        const similarity = 1 - dist / Math.max(qw.length, tw.length);
-        const wordScore = Math.round(similarity * 70);
-        bestForThisWord = Math.max(bestForThisWord, wordScore);
-      } else if (tw.length > qw.length) {
-        const prefix = tw.slice(0, qw.length);
-        const prefixDist = levenshteinDistance(qw, prefix);
-        if (prefixDist <= Math.max(1, maxAllowedErrors - 1)) {
-          bestForThisWord = Math.max(bestForThisWord, 55);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : null;
+      if (!result) return;
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 320;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const compressedDataUrl = canvas.toDataURL("image/png", 0.9);
+          setWatermarkUrl(compressedDataUrl);
+          if (typeof window !== "undefined") {
+            try {
+              window.localStorage.setItem(WATERMARK_STORAGE_KEY, compressedDataUrl);
+            } catch {}
+          }
+          setShareFeedback("ওয়াটারমার্ক লোগো সেভ হয়েছে—সব স্লিপে বসবে।");
         }
-      }
+      };
+      img.src = result;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  };
+
+  const handleRemoveMarka = () => {
+    setWatermarkUrl(null);
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(WATERMARK_STORAGE_KEY);
+    }
+    setShareFeedback("ওয়াটারমার্ক লোগো সরানো হয়েছে।");
+  };
+
+  const toggleField = (key: keyof PrintFieldOptions) => {
+    setFields((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const activeBanner = useMemo(
+    () => (isBannerEnabled ? customBannerText.trim() : ""),
+    [isBannerEnabled, customBannerText]
+  );
+
+  const buildRowsForVoter = (targetVoter: VoterWithSource) => {
+    const rows: { icon: string; label: string; value: string }[] = [
+      { icon: "▪", label: "ভোটারের নাম", value: targetVoter.name || "-" },
+    ];
+    if (fields.serial && targetVoter.serial) {
+      rows.push({ icon: "▪", label: "সিরিয়াল নং", value: targetVoter.serial });
+    }
+    if (fields.fatherOrHusband && targetVoter.fatherName) {
+      rows.push({ icon: "▪", label: "পিতা/স্বামী", value: targetVoter.fatherName });
+    }
+    if (fields.motherName && targetVoter.motherName) {
+      rows.push({ icon: "▪", label: "মাতার নাম", value: targetVoter.motherName });
+    }
+    if (fields.address && targetVoter.address) {
+      rows.push({ icon: "▪", label: "ঠিকানা", value: targetVoter.address });
     }
 
-    if (bestForThisWord > 0) {
-      matchedWordsCount++;
-      totalWordScore += bestForThisWord;
+    const uid = targetVoter._uid || `${targetVoter.voterNo}-${targetVoter.serial}`;
+    const noteText = notesByUid?.[uid];
+    if (fields.note && noteText) {
+      rows.push({ icon: "▪", label: "নোট", value: noteText });
     }
-  }
+    return rows;
+  };
 
-  if (matchedWordsCount > 0 && matchedWordsCount >= Math.ceil(queryWords.length * 0.5)) {
-    const avgScore = Math.round(totalWordScore / queryWords.length);
-    return { score: avgScore, isFuzzy: true };
-  }
+  const slipRows = useMemo(
+    () => buildRowsForVoter(currentVoter),
+    [currentVoter, fields, notesByUid]
+  );
 
-  return { score: 0, isFuzzy: false };
-}
+  const handleCustomPrint = () => {
+    const printWidthMm = activeSizeConfig.contentWidthMm;
+    const s = effectiveScale;
+    const maxLogoWPercent = Math.min(95, Math.round(62 * watermarkScale));
+    const maxLogoHPercent = Math.min(95, Math.round(78 * watermarkScale));
 
-export default function VoterSearchDashboard({
-  voters,
-  loadedFiles,
-  status,
-  activeFileLabel,
-  areas,
-  activeAreaId,
-  onSelectArea,
-  onAddArea,
-  onRenameArea,
-  onDeleteArea,
-  onAddMoreFiles,
-  onRemoveFile,
-  onRemoveVoter,
-  onToggleStar,
-  onToggleSerialGiven,
-  onClear,
-}: VoterSearchDashboardProps) {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [searchBy, setSearchBy] = useState<
-    | "all"
-    | "serial"
-    | "name"
-    | "father"
-    | "voterNo"
-    | "address"
-    | "serialGiven"
-    | "starred"
-    | "uncertain"
-  >("name");
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [visibleCount, setVisibleCount] = useState<number>(ITEMS_PER_PAGE);
-  const [isListening, setIsListening] = useState<boolean>(false);
-  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+    const watermarkBlock = watermarkUrl
+      ? `<img src="${watermarkUrl}" alt="Watermark" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);max-width:${maxLogoWPercent}%;max-height:${maxLogoHPercent}%;opacity:${watermarkOpacity};pointer-events:none;z-index:0;" />`
+      : "";
 
-  const [cardNotes, setCardNotes] = useState<Record<string, string>>({});
-  const [editingNoteUid, setEditingNoteUid] = useState<string | null>(null);
-  const [noteDraft, setNoteDraft] = useState<string>("");
+    const slipsMarkup = slipList
+      .map((itemVoter, idx) => {
+        const rows = buildRowsForVoter(itemVoter);
+        return `
+          <div class="slip-page ${idx > 0 ? "page-break" : ""}">
+            <div class="title-pill">ভোটার তথ্য স্লিপ</div>
+            <div class="sub-title">নির্বাচন কমিশনের তথ্য অনুযায়ী যাচাই করুন</div>
+            <div class="middle-watermark-zone">
+              ${watermarkBlock}
+              <table class="info-table">
+                <tbody>
+                  ${rows
+                    .map(
+                      (r) => `
+                        <tr>
+                          <td class="lbl-cell">${r.icon} ${r.label}</td>
+                          <td class="col-cell">:</td>
+                          <td class="val-cell">${r.value}</td>
+                        </tr>
+                      `
+                    )
+                    .join("")}
+                </tbody>
+              </table>
+            </div>
+            ${activeBanner ? `<div class="banner-row">${activeBanner}</div>` : ""}
+            <div class="slip-footer">Developed by Rakib Hasan</div>
+          </div>
+        `;
+      })
+      .join("");
 
-  const [selectedUids, setSelectedUids] = useState<string[]>([]);
-  const [bulkFeedback, setBulkFeedback] = useState<string | null>(null);
+    const slipHtml = `
+      <!DOCTYPE html>
+      <html lang="bn">
+      <head>
+        <meta charset="utf-8" />
+        <title>Voter Slip</title>
+        <style>
+          @page { size: ${activeSizeConfig.paperCssSize}; margin: 1.5mm; }
+          * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          body { font-family: "Noto Sans Bengali", "Hind Siliguri", Arial, sans-serif; width: ${printWidthMm}mm; margin: 0 auto; padding: 1.5mm; color: #000; background: #fff; filter: grayscale(100%); }
+          .slip-page { padding-bottom: 3mm; }
+          .page-break { page-break-before: always; break-before: page; }
+          .title-pill { background: #000; color: #fff; font-size: ${(12 * s).toFixed(1)}px; font-weight: 900; padding: ${(3 * s).toFixed(1)}px ${(10 * s).toFixed(1)}px; border-radius: 9999px; text-align: center; line-height: 1.25; }
+          .sub-title { margin-top: ${(3 * s).toFixed(1)}px; font-size: ${(8.8 * s).toFixed(1)}px; font-weight: 700; text-align: center; line-height: 1.25; }
+          .middle-watermark-zone { position: relative; margin-top: ${(5 * s).toFixed(1)}px; padding: ${(3 * s).toFixed(1)}px 0; overflow: hidden; }
+          .info-table { position: relative; z-index: 1; width: 100%; border-collapse: collapse; }
+          .info-table td { vertical-align: top; padding: ${(2.5 * s).toFixed(1)}px 1px; font-size: ${(10.2 * s).toFixed(1)}px; line-height: 1.35; }
+          .lbl-cell { width: 44%; font-weight: 700; }
+          .col-cell { width: 5%; font-weight: 900; text-align: center; }
+          .val-cell { width: 51%; font-weight: 900; word-break: break-word; }
+          .banner-row { margin-top: ${(6 * s).toFixed(1)}px; padding-top: ${(4 * s).toFixed(1)}px; border-top: 1px dashed #000; text-align: center; font-size: ${(9.5 * s).toFixed(1)}px; font-weight: 800; line-height: 1.3; }
+          .slip-footer { margin-top: ${(4 * s).toFixed(1)}px; text-align: center; font-size: ${(8 * s).toFixed(1)}px; color: #222; }
+        </style>
+      </head>
+      <body>${slipsMarkup}<script>window.onload = function () { window.print(); };</script></body>
+      </html>
+    `;
 
-  const [selectedFamilyRootUid, setSelectedFamilyRootUid] = useState<string | null>(null);
-  const [printVoter, setPrintVoter] = useState<VoterWithSource | null>(null);
-  const [printBatchVoters, setPrintBatchVoters] = useState<VoterWithSource[] | null>(null);
+    const printWindow = window.open("", "_blank", "width=440,height=660");
+    if (!printWindow) {
+      window.print();
+      return;
+    }
+    printWindow.document.open();
+    printWindow.document.write(slipHtml);
+    printWindow.document.close();
+  };
 
-  const addMoreInputRef = useRef<HTMLInputElement>(null);
-  const recognitionRef = useRef<any>(null);
+  const handleSharePrint = async () => {
+    const textToShare = [
+      "ভোটার তথ্য স্লিপ",
+      ...slipRows.map((item) => `${item.label} : ${item.value}`),
+      ...(activeBanner ? [activeBanner] : []),
+      "Developed by Rakib Hasan",
+    ].join("\n");
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
     try {
-      const raw = window.localStorage.getItem(CARD_NOTES_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object") {
-          setCardNotes(parsed);
-        }
+      if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+        await navigator.share({
+          title: `ভোটার তথ্য স্লিপ - ${currentVoter.name || ""}`,
+          text: textToShare,
+        });
+        setShareFeedback("শেয়ার মেনু ওপেন হয়েছে।");
+        return;
+      }
+      if (typeof navigator !== "undefined" && navigator.clipboard) {
+        await navigator.clipboard.writeText(textToShare);
+        setShareFeedback("স্লিপের তথ্য কপি হয়েছে।");
       }
     } catch {}
-  }, []);
-
-  const saveCardNote = (uid: string, text: string) => {
-    const trimmed = text.trim();
-    setCardNotes((prev) => {
-      const next = { ...prev };
-      if (trimmed) {
-        next[uid] = trimmed;
-      } else {
-        delete next[uid];
-      }
-      if (typeof window !== "undefined") {
-        try {
-          window.localStorage.setItem(CARD_NOTES_STORAGE_KEY, JSON.stringify(next));
-        } catch {}
-      }
-      return next;
-    });
-    setEditingNoteUid(null);
-    setNoteDraft("");
   };
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedQuery(searchQuery);
-    }, SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
+  const fieldChips: { key: keyof PrintFieldOptions; label: string }[] = [
+    { key: "serial", label: "সিরিয়াল" },
+    { key: "fatherOrHusband", label: "পিতা/স্বামী" },
+    { key: "motherName", label: "মাতার নাম" },
+    { key: "address", label: "ঠিকানা" },
+    { key: "note", label: "নোট" },
+  ];
 
-  const activeAreaName = useMemo(() => {
-    if (!areas || areas.length === 0) return undefined;
-    return areas.find((a) => a.id === activeAreaId)?.name || areas[0]?.name;
-  }, [areas, activeAreaId]);
-
-  useEffect(() => {
-    setVisibleCount(ITEMS_PER_PAGE);
-  }, [debouncedQuery, searchBy, activeAreaId]);
-
-  useEffect(() => {
-    setSelectedUids([]);
-    setPrintBatchVoters(null);
-  }, [activeAreaId]);
-
-  useEffect(() => {
-    return () => {
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.stop();
-        } catch {}
-      }
-    };
-  }, []);
-
-  const preparedVoters = useMemo(() => {
-    return voters.map((v, idx) => ({
-      uid: v._uid || `${v.voterNo}-${v.serial}-${idx}`,
-      voter: v,
-      coreName: getCorePersonName(v.name),
-      coreFather: getCorePersonName(v.fatherName),
-      coreMother: getCorePersonName(v.motherName),
-      birthYear: extractBirthYear(v.dob),
-    }));
-  }, [voters]);
-
-  const selectedFamilyRoot = useMemo(() => {
-    if (!selectedFamilyRootUid) return null;
-    const found = preparedVoters.find((item) => item.uid === selectedFamilyRootUid);
-    return found ? { voter: found.voter, uid: found.uid } : null;
-  }, [selectedFamilyRootUid, preparedVoters]);
-
-  const handleVoiceSearch = () => {
-    if (typeof window === "undefined") return;
-
-    if (isListening && recognitionRef.current) {
-      try {
-        recognitionRef.current.stop();
-      } catch {}
-      setIsListening(false);
-      return;
-    }
-
-    const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-
-    if (!SpeechRecognition) {
-      setVoiceNotice("আপনার ব্রাউজারে ভয়েস সার্চ সাপোর্ট করছে না (Chrome ব্যবহার করুন)।");
-      setTimeout(() => setVoiceNotice(null), 3500);
-      return;
-    }
-
-    try {
-      const recognition = new SpeechRecognition();
-      recognition.lang = "bn-BD";
-      recognition.interimResults = true;
-      recognition.maxAlternatives = 1;
-
-      recognition.onstart = () => {
-        setIsListening(true);
-        setVoiceNotice("শুনছি... এখন বাংলায় নাম বলুন");
-      };
-
-      recognition.onresult = (event: any) => {
-        let transcript = "";
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          transcript += event.results[i][0].transcript;
-        }
-        if (transcript.trim()) {
-          setSearchQuery(transcript.trim());
-        }
-      };
-
-      recognition.onerror = (event: any) => {
-        setIsListening(false);
-        if (event.error === "not-allowed") {
-          setVoiceNotice("মাইক্রোফোন অনুমতি (Permission) চালু করুন।");
-        } else {
-          setVoiceNotice("কথা স্পষ্ট শোনা যায়নি, আবার চেষ্টা করুন।");
-        }
-        setTimeout(() => setVoiceNotice(null), 3000);
-      };
-
-      recognition.onend = () => {
-        setIsListening(false);
-        setVoiceNotice(null);
-      };
-
-      recognitionRef.current = recognition;
-      recognition.start();
-    } catch {
-      setIsListening(false);
-      setVoiceNotice("ভয়েস সার্চ চালু করা যায়নি।");
-      setTimeout(() => setVoiceNotice(null), 3000);
-    }
-  };
-
-  const isBusy =
-    status.stage === "reading" || status.stage === "ocr" || status.stage === "parsing";
-  const rawQuery = debouncedQuery.trim();
-  const normQuery = useMemo(() => normalizeBanglaText(rawQuery), [rawQuery]);
-
-  const { uncertainCount, starredCount, serialGivenCount } = useMemo(() => {
-    let uncertain = 0;
-    let starred = 0;
-    let serialGiven = 0;
-    for (let i = 0; i < voters.length; i++) {
-      const v = voters[i];
-      if (v.isUncertain) uncertain++;
-      if (v.isStarred) starred++;
-      if (v.isSerialGiven) serialGiven++;
-    }
-    return {
-      uncertainCount: uncertain,
-      starredCount: starred,
-      serialGivenCount: serialGiven,
-    };
-  }, [voters]);
-
-  const matchedResults = useMemo(() => {
-    const results: { voter: VoterWithSource; score: number; isFuzzy: boolean }[] = [];
-
-    for (let i = 0; i < voters.length; i++) {
-      const v = voters[i];
-      if (searchBy === "serialGiven") {
-        if (!v.isSerialGiven) continue;
-        if (!rawQuery) {
-          results.push({ voter: v, score: 100, isFuzzy: false });
-          continue;
-        }
-      }
-
-      if (searchBy === "starred") {
-        if (!v.isStarred) continue;
-        if (!rawQuery) {
-          results.push({ voter: v, score: 100, isFuzzy: false });
-          continue;
-        }
-      }
-
-      if (searchBy === "uncertain") {
-        if (!v.isUncertain) continue;
-        if (!rawQuery) {
-          results.push({ voter: v, score: 100, isFuzzy: false });
-          continue;
-        }
-      }
-
-      if (!rawQuery) {
-        results.push({ voter: v, score: 100, isFuzzy: false });
-        continue;
-      }
-
-      let bestMatch = { score: 0, isFuzzy: false };
-
-      if (searchBy === "serial") {
-        bestMatch = matchSerialNumber(v.serial, rawQuery);
-      } else if (searchBy === "name") {
-        bestMatch = getFuzzyMatchScore(v.name, rawQuery, normQuery);
-      } else if (searchBy === "father") {
-        bestMatch = getFuzzyMatchScore(v.fatherName, rawQuery, normQuery);
-      } else if (searchBy === "voterNo") {
-        bestMatch = getFuzzyMatchScore(v.voterNo, rawQuery, normQuery);
-      } else if (searchBy === "address") {
-        bestMatch = getFuzzyMatchScore(v.address, rawQuery, normQuery);
-      } else {
-        const serialMatch = matchSerialNumber(v.serial, rawQuery);
-        const candidates = [
-          serialMatch,
-          getFuzzyMatchScore(v.name, rawQuery, normQuery),
-          getFuzzyMatchScore(v.fatherName, rawQuery, normQuery),
-          getFuzzyMatchScore(v.motherName, rawQuery, normQuery),
-          getFuzzyMatchScore(v.voterNo, rawQuery, normQuery),
-          getFuzzyMatchScore(v.address, rawQuery, normQuery),
-          ...(v.rawBlock ? [getFuzzyMatchScore(v.rawBlock, rawQuery, normQuery)] : []),
-        ];
-        for (const c of candidates) {
-          if (c.score > bestMatch.score) {
-            bestMatch = c;
-          }
-        }
-      }
-
-      if (bestMatch.score > 0) {
-        results.push({
-          voter: v,
-          score: bestMatch.score,
-          isFuzzy: bestMatch.isFuzzy,
-        });
-      }
-    }
-
-    if (rawQuery) {
-      results.sort((a, b) => b.score - a.score);
-    }
-
-    return results;
-  }, [voters, searchBy, rawQuery, normQuery]);
-
-  const visibleResults = matchedResults.slice(0, visibleCount);
-  const remainingCount = matchedResults.length - visibleResults.length;
-  const fuzzyMatchesCount = matchedResults.filter((r) => r.isFuzzy).length;
-
-  const visibleFamilyMap = useMemo(() => {
-    const map = new Map<string, FamilyMemberRelation[]>();
-    if (preparedVoters.length === 0) return map;
-
-    for (let i = 0; i < visibleResults.length; i++) {
-      const v = visibleResults[i].voter;
-      const uid = v._uid || `${v.voterNo}-${v.serial}-${i}`;
-      const rels = computeFamilyForTarget(v, uid, preparedVoters);
-      if (rels.length > 0) {
-        map.set(uid, rels);
-      }
-    }
-    return map;
-  }, [visibleResults, preparedVoters]);
-
-  const formatVoterText = (voter: VoterWithSource, uid: string) => {
-    const note = cardNotes[uid];
-    return [
-      `ক্রমিক: ${voter.serial}`,
-      `নাম: ${voter.name}`,
-      `ভোটার নং: ${voter.voterNo}`,
-      `পিতা/স্বামী: ${voter.fatherName}`,
-      `মাতা: ${voter.motherName}`,
-      `পেশা: ${voter.occupation}`,
-      `জন্ম তারিখ: ${voter.dob}`,
-      `ঠিকানা: ${voter.address}`,
-      ...(note ? [`নোট: ${note}`] : []),
-    ].join("\n");
-  };
-
-  const handleCopy = (voter: VoterWithSource, uid: string) => {
-    navigator.clipboard.writeText(formatVoterText(voter, uid));
-    setCopiedId(uid);
-    setTimeout(() => setCopiedId(null), 2000);
-  };
-
-  const toggleSelectUid = (uid: string) => {
-    setSelectedUids((prev) =>
-      prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]
-    );
-  };
-
-  const toggleSelectVisible = () => {
-    const visibleUids = visibleResults.map(
-      (r, idx) => r.voter._uid || `${r.voter.voterNo}-${r.voter.serial}-${idx}`
-    );
-    const allSelected =
-      visibleUids.length > 0 && visibleUids.every((id) => selectedUids.includes(id));
-
-    if (allSelected) {
-      setSelectedUids((prev) => prev.filter((id) => !visibleUids.includes(id)));
-    } else {
-      setSelectedUids((prev) => Array.from(new Set([...prev, ...visibleUids])));
-    }
-  };
-
-  const selectedVotersWithUid = useMemo(() => {
-    const set = new Set(selectedUids);
-    return preparedVoters.filter((p) => set.has(p.uid));
-  }, [preparedVoters, selectedUids]);
-
-  const showBulkNotice = (msg: string) => {
-    setBulkFeedback(msg);
-    setTimeout(() => setBulkFeedback(null), 2500);
-  };
-
-  const handleBulkSerialGiven = () => {
-    selectedVotersWithUid.forEach((item) => {
-      if (!item.voter.isSerialGiven) {
-        onToggleSerialGiven(item.uid);
-      }
-    });
-    showBulkNotice(`${selectedVotersWithUid.length} জনকে সিরিয়াল দেওয়া হয়েছে মার্ক করা হলো।`);
-  };
-
-  const handleBulkStar = () => {
-    selectedVotersWithUid.forEach((item) => {
-      if (!item.voter.isStarred) {
-        onToggleStar(item.uid);
-      }
-    });
-    showBulkNotice(`${selectedVotersWithUid.length} জনকে গুরুত্বপূর্ণ (★) করা হলো।`);
-  };
-
-  const handleBulkCopy = () => {
-    if (selectedVotersWithUid.length === 0) return;
-    const combined = selectedVotersWithUid
-      .map((item) => formatVoterText(item.voter, item.uid))
-      .join("\n------------------\n");
-    navigator.clipboard.writeText(combined);
-    showBulkNotice(`${selectedVotersWithUid.length} জনের তথ্য কপি হয়েছে।`);
-  };
-
-  const activeFamilyRelations = useMemo(() => {
-    if (!selectedFamilyRoot) return [];
-    return computeFamilyForTarget(
-      selectedFamilyRoot.voter,
-      selectedFamilyRoot.uid,
-      preparedVoters
-    );
-  }, [selectedFamilyRoot, preparedVoters]);
-
-  const allVisibleSelected =
-    visibleResults.length > 0 &&
-    visibleResults.every((r, idx) =>
-      selectedUids.includes(r.voter._uid || `${r.voter.voterNo}-${r.voter.serial}-${idx}`)
-    );
+  const previewWidthPx = Math.round(activeSizeConfig.previewWidthPx * slipScale);
+  const previewLogoMaxH = Math.min(95, Math.round(82 * watermarkScale));
+  const previewLogoMaxW = Math.min(95, Math.round(70 * watermarkScale));
 
   return (
-    <div className="pt-4 sm:pt-7 max-w-6xl mx-auto">
-      {/* গাঢ় এমারেল্ড সবুজ কন্ট্রোল ও সার্চ প্যানেল */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-900 p-4 sm:p-6 text-white shadow-[0_18px_40px_-12px_rgba(6,78,59,0.45)] border border-emerald-700/60">
-        <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-emerald-400/15 blur-2xl" />
-        <div className="pointer-events-none absolute -left-16 -bottom-16 h-44 w-44 rounded-full bg-teal-300/15 blur-2xl" />
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-3 sm:p-4">
+      <div className="w-full max-w-md rounded-3xl border border-emerald-200/90 bg-gradient-to-b from-white to-emerald-50/30 p-5 sm:p-6 shadow-2xl max-h-[92vh] overflow-y-auto">
+        <div className="flex items-center justify-between mb-4 pb-3 border-b border-emerald-100">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-900 text-emerald-50 text-xs font-extrabold shadow-xs">
+            <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+            <span>
+              {slipList.length > 1
+                ? `Selected Mini Print (${slipList.length} জন)`
+                : "Custom & Share Mini Print"}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-xl text-slate-500 hover:bg-slate-100 transition cursor-pointer"
+            aria-label="বন্ধ করুন"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
 
-        {/* এলাকা / লিস্ট সুইচার বার */}
-        {areas && areas.length > 0 && onSelectArea && onAddArea && (
-          <div className="relative mb-4 pb-3 border-b border-emerald-700/60">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <span className="text-[11px] font-bold text-emerald-200">
-                এলাকা / লিস্টসমূহ (শুধু নির্বাচিত এলাকা থেকেই সার্চ হবে):
-              </span>
-              <button
-                type="button"
-                onClick={onAddArea}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-teal-500/25 hover:bg-teal-500/40 border border-teal-300/40 text-teal-100 text-[11px] font-bold transition cursor-pointer"
-              >
-                <span>+ নতুন এলাকা</span>
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-              {areas.map((area) => {
-                const isSelected = area.id === activeAreaId;
-                return (
-                  <div
-                    key={area.id}
-                    className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
-                      isSelected
-                        ? "bg-white text-emerald-950 border-white shadow-sm"
-                        : "bg-emerald-950/50 text-emerald-100 border-emerald-700/60 hover:bg-emerald-800/70"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onSelectArea(area.id)}
-                      className="inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <span>{area.name}</span>
-                      <span
-                        className={`px-1.5 py-0.2 rounded-md text-[10px] ${
-                          isSelected
-                            ? "bg-emerald-100 text-emerald-900"
-                            : "bg-emerald-800 text-emerald-200"
-                        }`}
-                      >
-                        {area.voters.length}
-                      </span>
-                    </button>
-
-                    {onRenameArea && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const updated = window.prompt("নতুন এলাকার নাম লিখুন:", area.name);
-                          if (updated) onRenameArea(area.id, updated);
-                        }}
-                        title="এলাকার নাম বদলান"
-                        className="text-[10px] opacity-70 hover:opacity-100 px-1 cursor-pointer"
-                      >
-                        ✎
-                      </button>
-                    )}
-
-                    {areas.length > 1 && onDeleteArea && (
-                      <button
-                        type="button"
-                        onClick={() => onDeleteArea(area.id)}
-                        title="এই এলাকা মুছুন"
-                        className="text-rose-400 hover:text-rose-600 ml-0.5 cursor-pointer"
-                      >
-                        ×
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+        {slipList.length > 1 && (
+          <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveIndex((prev) => Math.max(0, prev - 1))}
+              disabled={activeIndex === 0}
+              className="p-1 rounded-lg bg-white border border-emerald-200 text-emerald-900 disabled:opacity-40 cursor-pointer"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <span className="text-xs font-extrabold text-emerald-950 truncate">
+              স্লিপ {activeIndex + 1} / {slipList.length} — {currentVoter.name}
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setActiveIndex((prev) => Math.min(slipList.length - 1, prev + 1))
+              }
+              disabled={activeIndex === slipList.length - 1}
+              className="p-1 rounded-lg bg-white border border-emerald-200 text-emerald-900 disabled:opacity-40 cursor-pointer"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
           </div>
         )}
 
-        {/* টপ বার: স্ট্যাটাস এবং অ্যাকশন বাটন */}
-        <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3.5 border-b border-emerald-700/60">
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <span className="px-3 py-1 rounded-xl bg-white/15 backdrop-blur-md border border-white/20 text-white text-xs font-bold">
-              মোট ভোটার: {voters.length} জন
+        <div className="mb-4 rounded-2xl border border-emerald-200/80 bg-emerald-50/45 p-3">
+          <label
+            htmlFor="print-size-dropdown"
+            className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-800 mb-2"
+          >
+            <Maximize2 className="h-3.5 w-3.5 text-emerald-700" />
+            <span>প্রিন্ট সাইজ (সেভ থাকবে):</span>
+          </label>
+          <select
+            id="print-size-dropdown"
+            value={selectedSize}
+            onChange={(e) => handleSizeChange(e.target.value as PrintPresetSize)}
+            className="w-full rounded-xl border border-emerald-300 bg-white px-3 py-2 text-xs font-extrabold text-slate-900 focus:border-emerald-700 focus:outline-none mb-3 cursor-pointer"
+          >
+            {PRINT_SIZE_OPTIONS.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <div className="flex items-center justify-between gap-2.5 pt-2 border-t border-emerald-200/70">
+            <span className="text-[11px] font-bold text-slate-700 shrink-0">
+              টেক্সট ও সাইজ (Auto):
             </span>
-            <span className="px-3 py-1 rounded-xl bg-emerald-400/25 border border-emerald-300/50 text-emerald-100 text-xs font-extrabold">
-              ✓ সিরিয়াল দেওয়া হয়েছে: {serialGivenCount} জন
-            </span>
-            <span className="px-3 py-1 rounded-xl bg-emerald-950/50 border border-emerald-600/40 text-emerald-200 text-xs font-semibold">
-              যুক্ত ফাইল: {loadedFiles.length} টি
-            </span>
-            {starredCount > 0 && (
-              <span className="px-3 py-1 rounded-xl bg-amber-400/25 border border-amber-300/50 text-amber-200 text-xs font-bold">
-                ★ গুরুত্বপূর্ণ: {starredCount} জন
-              </span>
-            )}
-            {uncertainCount > 0 && (
-              <span className="px-3 py-1 rounded-xl bg-orange-500/25 border border-orange-300/40 text-orange-200 text-xs font-semibold">
-                ⚠️ অস্পষ্ট: {uncertainCount} টি
-              </span>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 sm:flex items-center gap-2">
             <input
-              ref={addMoreInputRef}
-              type="file"
-              multiple
-              accept="application/pdf,image/*,.xlsx,.xls,.csv,.docx"
-              className="hidden"
-              onChange={(e) => {
-                const files = Array.from(e.target.files || []);
-                if (files.length > 0) onAddMoreFiles(files);
-                e.target.value = "";
-              }}
+              type="range"
+              min={0.75}
+              max={1.35}
+              step={0.05}
+              value={slipScale}
+              onChange={(e) => handleScaleChange(Number(e.target.value))}
+              className="w-28 accent-emerald-700 cursor-pointer"
             />
-
-            <button
-              disabled={isBusy}
-              onClick={() => addMoreInputRef.current?.click()}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-xl text-xs font-bold text-emerald-950 bg-amber-300 hover:bg-amber-200 shadow-sm disabled:opacity-50 transition cursor-pointer"
-            >
-              {isBusy ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <FilePlus2 className="h-3.5 w-3.5" />
-              )}
-              <span>আরও ফাইল যোগ</span>
-            </button>
-
-            <button
-              disabled={isBusy}
-              onClick={onClear}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold text-rose-100 bg-rose-500/25 hover:bg-rose-500/40 border border-rose-300/30 disabled:opacity-50 transition cursor-pointer"
-              title="এই এলাকার সব ফাইল ও ভোটার মুছুন"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>সব মুছুন</span>
-            </button>
+            <span className="text-[11px] font-mono font-extrabold text-emerald-900 w-10 text-right shrink-0">
+              {Math.round(effectiveScale * 100)}%
+            </span>
           </div>
         </div>
 
-        {/* লোড হওয়া ফাইলসমূহ */}
-        {loadedFiles.length > 0 && (
-          <div className="relative mb-3.5">
-            <p className="text-[11px] text-emerald-200/80 mb-1.5">
-              যুক্ত ফাইলসমূহ (নির্দিষ্ট কোনো ফাইল বাদ দিতে পাশে × চাপুন):
-            </p>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {loadedFiles.map((fname, i) => {
-                const countInFile = voters.filter((v) => v.sourceFile === fname).length;
-                return (
-                  <span
-                    key={i}
-                    className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl bg-emerald-950/60 border border-emerald-600/45 text-[11px] font-medium text-emerald-50 max-w-full"
-                  >
-                    <FileText className="h-3 w-3 text-amber-300 shrink-0" />
-                    <span className="truncate max-w-[160px] sm:max-w-[220px]">{fname}</span>
-                    <span className="text-[10px] text-emerald-300/90">({countInFile})</span>
-                    <button
-                      disabled={isBusy}
-                      onClick={() => onRemoveFile(fname)}
-                      title={`"${fname}" ফাইলটি মুছুন`}
-                      className="ml-0.5 p-0.5 rounded-lg bg-rose-500/25 hover:bg-rose-500 text-rose-200 hover:text-white transition cursor-pointer disabled:opacity-40"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </span>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {isBusy && (
-          <div className="relative mb-3.5 p-3 rounded-xl bg-emerald-950/60 border border-emerald-500/40 flex items-center justify-between gap-3 text-xs text-emerald-100">
-            <div className="flex items-center gap-2 truncate">
-              <Loader2 className="h-4 w-4 text-amber-300 animate-spin shrink-0" />
-              <span className="font-bold truncate">{activeFileLabel}:</span>
-              <span className="truncate">{status.message}</span>
-            </div>
-            {status.totalPages > 0 && (
-              <span className="font-mono font-bold text-amber-300 shrink-0">
-                {Math.round((status.currentPage / status.totalPages) * 100)}%
-              </span>
-            )}
-          </div>
-        )}
-
-        {/* ভাসমান সাদা সার্চ ইনপুট বক্স */}
-        <div className="relative">
-          <Search className="h-4.5 w-4.5 sm:h-5 sm:w-5 text-emerald-700 absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={
-              isListening
-                ? "শুনছি... বাংলায় নাম বলুন..."
-                : searchBy === "serial"
-                ? "সিরিয়াল নম্বর লিখুন (যেমন: ০০১ বা 125)..."
-                : "নাম বা সিরিয়াল লিখুন অথবা ডানপাশের মাইকে চাপ দিয়ে মুখে বলুন..."
-            }
-            className={`w-full pl-10 sm:pl-12 pr-20 py-3.5 sm:py-4 rounded-2xl bg-white border-2 text-sm sm:text-base font-medium text-slate-900 placeholder-slate-400 shadow-lg focus:outline-none transition ${
-              isListening
-                ? "border-rose-400 ring-4 ring-rose-500/25"
-                : "border-emerald-400/50 focus:border-amber-300 focus:ring-4 focus:ring-amber-300/20"
-            }`}
-          />
-
-          <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
-            {searchQuery && (
-              <button
-                onClick={() => {
-                  setSearchQuery("");
-                  setDebouncedQuery("");
-                }}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
-                title="লেখা মুছুন"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-
+        <div className="mb-4 rounded-2xl border border-amber-200/90 bg-amber-50/50 p-3">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <label
+              htmlFor="custom-slip-banner"
+              className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-950"
+            >
+              <MessageSquarePlus className="h-3.5 w-3.5 text-amber-700" />
+              <span>নিচের স্লোগান / বার্তা:</span>
+            </label>
             <button
               type="button"
-              onClick={handleVoiceSearch}
-              title={isListening ? "ভয়েস সার্চ বন্ধ করুন" : "মুখে বাংলায় নাম বলে খুঁজুন"}
-              className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center ${
-                isListening
-                  ? "bg-rose-600 text-white animate-pulse shadow-md shadow-rose-500/30"
-                  : "bg-emerald-100 text-emerald-800 hover:bg-emerald-600 hover:text-white"
+              onClick={handleToggleBannerEnabled}
+              className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold border transition cursor-pointer ${
+                isBannerEnabled
+                  ? "bg-emerald-700 text-white border-emerald-700"
+                  : "bg-white text-slate-600 border-slate-300"
               }`}
             >
-              {isListening ? (
-                <MicOff className="h-4 w-4" />
-              ) : (
-                <Mic className="h-4 w-4" />
-              )}
+              {isBannerEnabled ? "চালু আছে" : "বন্ধ"}
             </button>
           </div>
+          <input
+            id="custom-slip-banner"
+            type="text"
+            value={customBannerText}
+            onChange={(e) => handleBannerChange(e.target.value)}
+            className="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 focus:border-emerald-600 focus:outline-none"
+          />
         </div>
 
-        {voiceNotice && (
-          <div className="mt-2 px-3 py-1.5 rounded-xl bg-emerald-950/70 border border-emerald-500/40 text-xs font-medium text-amber-200 flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-rose-400 animate-ping" />
-            <span>{voiceNotice}</span>
-          </div>
-        )}
-
-        {/* ফিল্টার ট্যাব এবং রেজাল্ট কাউন্টার */}
-        <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mt-4">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-            <span className="hidden sm:inline-flex items-center gap-1 text-xs text-emerald-200 mr-1">
-              <SlidersHorizontal className="h-3.5 w-3.5" />
+        <div className="mb-4 rounded-2xl border border-emerald-200/80 bg-emerald-50/60 p-3">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <span className="text-xs font-extrabold text-emerald-950">
+              মাঝের ওয়াটারমার্ক লোগো (সেভ থাকবে):
             </span>
-            {[
-              { id: "name", label: "ভোটারের নাম" },
-              { id: "serial", label: "সিরিয়াল নং" },
-              { id: "father", label: "পিতা / স্বামী" },
-              { id: "voterNo", label: "ভোটার নম্বর" },
-              { id: "address", label: "ঠিকানা" },
-              { id: "all", label: "সব তথ্য" },
-              {
-                id: "serialGiven",
-                label: `✓ দেওয়া হয়েছে (${serialGivenCount})`,
-              },
-              {
-                id: "starred",
-                label: `★ গুরুত্বপূর্ণ (${starredCount})`,
-              },
-              ...(uncertainCount > 0
-                ? [{ id: "uncertain", label: `⚠️ অস্পষ্ট (${uncertainCount})` }]
-                : []),
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setSearchBy(tab.id as any)}
-                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                  searchBy === tab.id
-                    ? tab.id === "serialGiven"
-                      ? "bg-emerald-300 text-emerald-950 font-extrabold shadow-sm"
-                      : tab.id === "starred"
-                      ? "bg-amber-300 text-emerald-950 font-extrabold shadow-sm"
-                      : tab.id === "uncertain"
-                      ? "bg-orange-400 text-slate-950 font-bold shadow-sm"
-                      : "bg-white text-emerald-900 font-bold shadow-sm"
-                    : "bg-emerald-950/45 text-emerald-100 border border-emerald-700/50 hover:bg-emerald-700/60"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-semibold">
-            {visibleResults.length > 0 && (
+            <input
+              ref={markaInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleMarkaUpload}
+            />
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={toggleSelectVisible}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-bold transition cursor-pointer"
+                onClick={() => markaInputRef.current?.click()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold transition cursor-pointer"
               >
-                {allVisibleSelected ? (
-                  <CheckSquare className="h-3.5 w-3.5 text-amber-300" />
-                ) : (
-                  <Square className="h-3.5 w-3.5 text-emerald-200" />
-                )}
-                <span>{allVisibleSelected ? "সব আনসিলেক্ট" : "দৃশ্যমান সিলেক্ট"}</span>
+                <ImagePlus className="h-3.5 w-3.5" />
+                <span>{watermarkUrl ? "বদলান" : "লোগো আপলোড"}</span>
               </button>
-            )}
-
-            <UserCheck className="h-4 w-4 text-amber-300 shrink-0" />
-            {rawQuery ? (
-              <span className="text-emerald-100">
-                পাওয়া গেছে:{" "}
-                <span className="text-amber-300 font-extrabold underline decoration-amber-300">
-                  {matchedResults.length} জন
-                </span>
-                {fuzzyMatchesCount > 0 && (
-                  <span className="ml-1.5 text-[11px] font-normal text-amber-200/90">
-                    (কাছাকাছি মিলসহ)
-                  </span>
-                )}
-              </span>
-            ) : (
-              <span className="text-emerald-200">
-                দেখানো হচ্ছে:{" "}
-                <span className="text-white font-bold">
-                  {visibleResults.length} / {matchedResults.length} জন
-                </span>
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* মাল্টিপল সিলেক্ট অ্যাকশন বার */}
-      {selectedUids.length > 0 && (
-        <div className="sticky top-2 z-40 mt-4 rounded-2xl bg-emerald-950 text-white px-4 py-3 shadow-xl border border-emerald-600/60 flex flex-wrap items-center justify-between gap-2">
-          <div className="text-xs sm:text-sm font-extrabold text-amber-300">
-            ✓ {selectedUids.length} জন সিলেক্ট করা হয়েছে
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={handleBulkSerialGiven}
-              className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold transition cursor-pointer"
-            >
-              ✓ সিরিয়াল মার্ক
-            </button>
-            <button
-              type="button"
-              onClick={handleBulkStar}
-              className="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition cursor-pointer"
-            >
-              ★ স্টার
-            </button>
-            <button
-              type="button"
-              onClick={handleBulkCopy}
-              className="px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold transition cursor-pointer"
-            >
-              কপি
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPrintVoter(null);
-                setPrintBatchVoters(selectedVotersWithUid.map((item) => item.voter));
-              }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-xs font-bold transition cursor-pointer"
-            >
-              <Printer className="h-3.5 w-3.5" />
-              <span>প্রিন্ট</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSelectedUids([])}
-              className="px-2.5 py-1.5 rounded-xl bg-rose-500/30 hover:bg-rose-500/50 text-rose-100 text-xs font-bold transition cursor-pointer"
-            >
-              বাতিল
-            </button>
-          </div>
-        </div>
-      )}
-
-      {bulkFeedback && (
-        <div className="mt-3 rounded-xl bg-emerald-50 border border-emerald-300 px-4 py-2 text-xs font-bold text-emerald-900 text-center">
-          {bulkFeedback}
-        </div>
-      )}
-
-      {/* ভোটার কার্ড গ্রিড */}
-      {matchedResults.length === 0 ? (
-        <div className="mt-6 rounded-2xl border border-emerald-300 bg-white/90 p-10 text-center shadow-sm">
-          <p className="text-base sm:text-lg font-bold text-slate-800 mb-1">
-            {voters.length === 0
-              ? "এই এলাকায় এখনো কোনো ফাইল বা ভোটার যুক্ত করা হয়নি"
-              : searchBy === "serialGiven" && !rawQuery
-              ? "এখনো কাউকে সিরিয়াল দেওয়া হয়েছে হিসেবে মার্ক করা হয়নি"
-              : searchBy === "starred" && !rawQuery
-              ? "এখনো কাউকে গুরুত্বপূর্ণ (★) তালিকায় যোগ করা হয়নি"
-              : `“${searchQuery}” নামে কোনো ভোটার পাওয়া যায়নি`}
-          </p>
-          <p className="text-xs sm:text-sm text-slate-600">
-            {voters.length === 0
-              ? "উপরের “আরও ফাইল যোগ” বাটনে ক্লিক করে এই এলাকার PDF, Excel বা Word ফাইল আপলোড করুন"
-              : searchBy === "serialGiven" && !rawQuery
-              ? "কারো সিরিয়াল দেওয়া হয়ে গেলে কার্ডের উপরের “✓ সিরিয়াল দেওয়া হয়েছে” বাটনে চাপ দিন"
-              : searchBy === "starred" && !rawQuery
-              ? "যেকোনো ভোটার কার্ডের উপরের ডান পাশের স্টার (★) বাটনে চাপ দিলে এখানে জমা হবে"
-              : "বানান পরিবর্তন করে অথবা “সব তথ্য” ট্যাবে ক্লিক করে আবার চেষ্টা করুন"}
-          </p>
-        </div>
-      ) : (
-        <>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5 mt-5 sm:mt-6">
-            {visibleResults.map(({ voter, isFuzzy }, idx) => {
-              const uid = voter._uid || `${voter.voterNo}-${voter.serial}-${idx}`;
-              const isCopied = copiedId === uid;
-              const isSelected = selectedUids.includes(uid);
-              const familyRelations = visibleFamilyMap.get(uid) || [];
-              const savedNote = cardNotes[uid];
-
-              return (
-                <div
-                  key={uid}
-                  className={`group relative overflow-hidden rounded-2xl border border-l-4 bg-white shadow-[0_6px_24px_-8px_rgba(6,78,59,0.14)] transition-colors duration-200 ${
-                    isSelected
-                      ? "ring-2 ring-emerald-600 border-emerald-600 border-l-emerald-700"
-                      : voter.isSerialGiven
-                      ? "border-emerald-400 border-l-emerald-600 bg-emerald-50/20"
-                      : voter.isStarred
-                      ? "border-amber-300 border-l-amber-500 ring-1 ring-amber-300/60"
-                      : voter.isUncertain
-                      ? "border-orange-300 border-l-orange-500 hover:border-orange-400"
-                      : "border-emerald-200/90 border-l-emerald-600 hover:border-emerald-500"
-                  }`}
-                >
-                  {/* কার্ডের উপরের রঙিন হেডার ব্যান্ড */}
-                  <div
-                    className={`relative px-4 sm:px-5 pt-4 pb-3 border-b ${
-                      voter.isSerialGiven
-                        ? "bg-gradient-to-r from-emerald-100/90 via-teal-50/80 to-emerald-50/60 border-emerald-200"
-                        : voter.isStarred
-                        ? "bg-gradient-to-r from-amber-50/95 via-yellow-50/70 to-emerald-50/30 border-amber-200/80"
-                        : voter.isUncertain
-                        ? "bg-orange-50/90 border-orange-200/80"
-                        : "bg-gradient-to-r from-emerald-50/95 via-teal-50/70 to-emerald-50/40 border-emerald-100"
-                    }`}
-                  >
-                    {voter.isUncertain && (
-                      <div className="mb-2.5 px-2.5 py-1 rounded-lg bg-orange-100/80 border border-orange-300 flex items-center justify-between gap-2 text-[11px] text-orange-900">
-                        <div className="flex items-center gap-1.5 font-bold">
-                          <AlertTriangle className="h-3.5 w-3.5 text-orange-600 shrink-0" />
-                          <span>বোঝা যায়নি • ভুল হতে পারে</span>
-                        </div>
-                        <span>({voter.uncertainReason})</span>
-                      </div>
-                    )}
-
-                    {/* ১ম সারি: সিলেক্ট + সিরিয়াল + অ্যাকশন বাটন */}
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => toggleSelectUid(uid)}
-                          className={`p-1 rounded-lg border transition cursor-pointer shrink-0 ${
-                            isSelected
-                              ? "bg-emerald-700 border-emerald-700 text-white"
-                              : "bg-white border-emerald-300 text-emerald-700 hover:bg-emerald-50"
-                          }`}
-                          title="সিলেক্ট করুন"
-                        >
-                          {isSelected ? (
-                            <CheckSquare className="h-3.5 w-3.5" />
-                          ) : (
-                            <Square className="h-3.5 w-3.5" />
-                          )}
-                        </button>
-
-                        <span
-                          className={`inline-flex shrink-0 items-center justify-center rounded-xl px-2.5 py-1 text-xs font-extrabold tracking-wider shadow-xs ${
-                            voter.isStarred
-                              ? "bg-amber-500 text-white"
-                              : voter.isUncertain
-                              ? "bg-orange-500 text-white"
-                              : "bg-emerald-700 text-white"
-                          }`}
-                        >
-                          #{voter.serial}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (editingNoteUid === uid) {
-                              setEditingNoteUid(null);
-                            } else {
-                              setEditingNoteUid(uid);
-                              setNoteDraft(savedNote || "");
-                            }
-                          }}
-                          className={`inline-flex items-center justify-center rounded-xl border p-1.5 shadow-2xs transition cursor-pointer ${
-                            savedNote
-                              ? "border-amber-400 bg-amber-100 text-amber-900"
-                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                          }`}
-                          title="কার্ড নোট যোগ/এডিট করুন"
-                        >
-                          <StickyNote className="h-3.5 w-3.5" />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => onToggleStar(uid)}
-                          className={`inline-flex items-center justify-center rounded-xl border p-1.5 shadow-2xs transition-colors duration-150 active:scale-95 cursor-pointer ${
-                            voter.isStarred
-                              ? "border-amber-400 bg-amber-400 text-white"
-                              : "border-amber-200 bg-white text-amber-500 hover:border-amber-400 hover:bg-amber-50"
-                          }`}
-                          title={
-                            voter.isStarred
-                              ? "গুরুত্বপূর্ণ তালিকা থেকে সরান"
-                              : "গুরুত্বপূর্ণ তালিকায় সেভ করুন"
-                          }
-                        >
-                          <Star
-                            className={`h-3.5 w-3.5 ${
-                              voter.isStarred ? "fill-white text-white" : ""
-                            }`}
-                          />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPrintBatchVoters(null);
-                            setPrintVoter(voter);
-                          }}
-                          className="inline-flex items-center gap-1 rounded-xl border border-teal-200 bg-white px-2 py-1.5 text-xs font-bold text-teal-800 hover:border-teal-400 hover:bg-teal-600 hover:text-white shadow-2xs transition-colors duration-150 active:scale-95 cursor-pointer"
-                          title="Custom ও Share Mini Print"
-                        >
-                          <Printer className="h-3.5 w-3.5" />
-                          <span>প্রিন্ট</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(voter, uid)}
-                          className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors duration-150 active:scale-95 cursor-pointer ${
-                            isCopied
-                              ? "border-emerald-700 bg-emerald-700 text-white"
-                              : "border-emerald-200 bg-white text-emerald-800 hover:border-emerald-400 hover:bg-emerald-600 hover:text-white shadow-2xs"
-                          }`}
-                          title="তথ্য কপি করুন"
-                        >
-                          {isCopied ? (
-                            <>
-                              <Check className="h-3.5 w-3.5" />
-                              <span>কপি</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="h-3.5 w-3.5" />
-                              <span>কপি</span>
-                            </>
-                          )}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => onRemoveVoter(uid)}
-                          className="inline-flex items-center justify-center rounded-xl border border-rose-200 bg-white p-1.5 text-rose-600 hover:border-rose-500 hover:bg-rose-600 hover:text-white shadow-2xs transition-colors duration-150 active:scale-95 cursor-pointer"
-                          title="এই কার্ডটি মুছুন"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* ২য় সারি: পুরো নাম আলাদা লাইনে */}
-                    <div className="mt-2.5">
-                      <h3
-                        className={`text-base sm:text-lg font-extrabold tracking-tight leading-snug text-slate-900 break-words transition-colors ${
-                          voter.isUncertain
-                            ? "group-hover:text-orange-800"
-                            : "group-hover:text-emerald-800"
-                        }`}
-                      >
-                        {voter.name}
-                      </h3>
-
-                      {rawQuery && isFuzzy && (
-                        <div className="mt-1">
-                          <span className="inline-flex items-center gap-1 rounded-md border border-teal-300 bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-800">
-                            <Sparkles className="h-2.5 w-2.5 text-teal-600" />
-                            কাছাকাছি মিল
-                          </span>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* সিরিয়াল দেওয়া হয়েছে টগল বাটন */}
-                    <div className="mt-2.5 pt-2 border-t border-emerald-200/60 flex items-center justify-between">
-                      <button
-                        type="button"
-                        onClick={() => onToggleSerialGiven(uid)}
-                        className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors duration-150 active:scale-98 cursor-pointer ${
-                          voter.isSerialGiven
-                            ? "border-emerald-600 bg-emerald-600 text-white shadow-xs"
-                            : "border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50"
-                        }`}
-                      >
-                        <CheckCircle2
-                          className={`h-3.5 w-3.5 ${
-                            voter.isSerialGiven ? "text-white" : "text-emerald-600"
-                          }`}
-                        />
-                        <span>
-                          {voter.isSerialGiven
-                            ? "✓ সিরিয়াল দেওয়া হয়েছে"
-                            : "সিরিয়াল দেওয়া হয়েছে মার্ক করুন"}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* কার্ডের বডি অংশ */}
-                  <div className="relative p-4 sm:p-5 space-y-2.5">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <div className="rounded-xl border border-slate-200/90 bg-[#f7faf8] px-3 py-2">
-                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
-                          <User className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
-                          <span>পিতা / স্বামী</span>
-                        </div>
-                        <p className="mt-0.5 text-xs sm:text-sm font-bold text-slate-800 break-words">
-                          {voter.fatherName}
-                        </p>
-                      </div>
-
-                      <div className="rounded-xl border border-slate-200/90 bg-[#f7faf8] px-3 py-2">
-                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
-                          <Users className="h-3.5 w-3.5 text-teal-700 shrink-0" />
-                          <span>মাতার নাম</span>
-                        </div>
-                        <p className="mt-0.5 text-xs sm:text-sm font-bold text-slate-800 break-words">
-                          {voter.motherName}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-xs">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <Briefcase className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-                        <span className="text-slate-500 shrink-0">পেশা:</span>
-                        <span className="font-bold text-slate-800 truncate">
-                          {voter.occupation}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <Calendar className="h-3.5 w-3.5 text-teal-700 shrink-0" />
-                        <span className="text-slate-500">জন্ম:</span>
-                        <span className="font-bold text-slate-800">{voter.dob}</span>
-                      </div>
-                    </div>
-
-                    <div
-                      className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-xs ${
-                        voter.isUncertain
-                          ? "border-orange-200 bg-orange-50/70"
-                          : "border-emerald-200/80 bg-emerald-50/70"
-                      }`}
-                    >
-                      <MapPin
-                        className={`h-3.5 w-3.5 shrink-0 mt-0.5 ${
-                          voter.isUncertain ? "text-orange-600" : "text-emerald-700"
-                        }`}
-                      />
-                      <p className="text-slate-800 font-medium leading-relaxed">
-                        <span className="text-slate-500 font-normal">ঠিকানা: </span>
-                        {voter.address}
-                      </p>
-                    </div>
-
-                    {editingNoteUid === uid ? (
-                      <div className="rounded-xl border border-amber-300 bg-amber-50/70 p-2.5 space-y-2">
-                        <input
-                          type="text"
-                          value={noteDraft}
-                          onChange={(e) => setNoteDraft(e.target.value)}
-                          placeholder="এই ভোটারের জন্য ছোট নোট লিখুন..."
-                          className="w-full rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:outline-none focus:border-emerald-600"
-                        />
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setEditingNoteUid(null)}
-                            className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-slate-200/70 cursor-pointer"
-                          >
-                            বাতিল
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => saveCardNote(uid, noteDraft)}
-                            className="px-3 py-1 rounded-lg text-[11px] font-extrabold bg-emerald-700 hover:bg-emerald-800 text-white cursor-pointer"
-                          >
-                            নোট সেভ
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      savedNote && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingNoteUid(uid);
-                            setNoteDraft(savedNote);
-                          }}
-                          className="w-full text-left rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-1.5 text-xs font-semibold text-amber-950 flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <StickyNote className="h-3.5 w-3.5 text-amber-700 shrink-0" />
-                          <span className="truncate">{savedNote}</span>
-                        </button>
-                      )
-                    )}
-
-                    {familyRelations.length > 0 && (
-                      <div className="pt-1">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedFamilyRootUid(uid)}
-                          className="w-full flex items-center justify-between gap-2 rounded-xl border border-teal-300/80 bg-gradient-to-r from-teal-50 to-emerald-50 hover:from-teal-100 hover:to-emerald-100 px-3 py-2 text-xs font-bold text-teal-900 transition cursor-pointer"
-                        >
-                          <div className="flex items-center gap-1.5 truncate">
-                            <HeartHandshake className="h-4 w-4 text-teal-700 shrink-0" />
-                            <span className="truncate">
-                              পরিবারের সদস্য ({familyRelations.length} জন):{" "}
-                              <span className="font-medium text-teal-700">
-                                {familyRelations
-                                  .slice(0, 2)
-                                  .map((r) => `${r.voter.name} (${r.relation})`)
-                                  .join(", ")}
-                                {familyRelations.length > 2 ? "..." : ""}
-                              </span>
-                            </span>
-                          </div>
-                          <span className="shrink-0 rounded-lg bg-teal-700 text-white px-2 py-0.5 text-[10px]">
-                            ফ্যামিলি ট্রি
-                          </span>
-                        </button>
-                      </div>
-                    )}
-
-                    {voter.isUncertain && voter.rawBlock && (
-                      <div className="pt-2 border-t border-orange-200">
-                        <p className="text-[11px] font-semibold text-orange-800 mb-1">
-                          ফাইল থেকে পড়া কাঁচা লেখা:
-                        </p>
-                        <p className="text-xs text-slate-700 bg-orange-50/40 p-2 rounded-lg border border-orange-200 whitespace-pre-wrap">
-                          {voter.rawBlock}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {remainingCount > 0 && (
-            <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => setVisibleCount((prev) => prev + ITEMS_PER_PAGE)}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold shadow-md shadow-emerald-700/20 active:scale-98 transition cursor-pointer"
-              >
-                <ChevronDown className="h-4 w-4" />
-                <span>
-                  আরও {Math.min(remainingCount, ITEMS_PER_PAGE)}টি কার্ড দেখুন (বাকি{" "}
-                  {remainingCount} জন)
-                </span>
-              </button>
-
-              {remainingCount > ITEMS_PER_PAGE && (
+              {watermarkUrl && (
                 <button
                   type="button"
-                  onClick={() => setVisibleCount(matchedResults.length)}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 text-sm font-bold shadow-xs active:scale-98 transition cursor-pointer"
+                  onClick={handleRemoveMarka}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-700 text-[11px] font-bold transition cursor-pointer"
                 >
-                  <Layers className="h-4 w-4 text-emerald-600" />
-                  <span>সবগুলো দেখুন ({matchedResults.length} জন)</span>
+                  <Trash2 className="h-3.5 w-3.5" />
                 </button>
               )}
             </div>
-          )}
-        </>
-      )}
+          </div>
 
-      {(printVoter || (printBatchVoters && printBatchVoters.length > 0)) && (
-        <MiniPrintModal
-          voter={printVoter || printBatchVoters![0]}
-          voters={printBatchVoters || undefined}
-          notesByUid={cardNotes}
-          areaName={activeAreaName}
-          onClose={() => {
-            setPrintVoter(null);
-            setPrintBatchVoters(null);
-          }}
-        />
-      )}
-
-      {/* ভিজ্যুয়াল ফ্যামিলি ট্রি (বংশলতিকা) পপ-আপ মোডাল */}
-      {selectedFamilyRoot && (
-        <div
-          onClick={() => setSelectedFamilyRootUid(null)}
-          className="fixed inset-0 z-50 bg-slate-900/65 flex items-center justify-center p-3 sm:p-6"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-3xl max-h-[88vh] overflow-hidden rounded-3xl bg-white border border-emerald-200 shadow-2xl flex flex-col"
-          >
-            <div className="bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-800 px-5 py-4 text-white flex items-start justify-between gap-3">
-              <div>
-                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 mb-1">
-                  <HeartHandshake className="h-4 w-4" />
-                  <span>ভিজ্যুয়াল ফ্যামিলি ট্রি (বংশতালিকা)</span>
-                </div>
-                <h3 className="text-base sm:text-lg font-extrabold leading-snug">
-                  {selectedFamilyRoot.voter.name} এর পরিবার
-                </h3>
-                <p className="text-xs text-emerald-100/90 mt-0.5">
-                  ঠিকানা: {selectedFamilyRoot.voter.address}
-                </p>
+          {watermarkUrl && (
+            <div className="space-y-2 pt-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-bold text-slate-600">হালকা/গাঢ়:</span>
+                <input
+                  type="range"
+                  min={0.05}
+                  max={0.35}
+                  step={0.01}
+                  value={watermarkOpacity}
+                  onChange={(e) => handleOpacityChange(Number(e.target.value))}
+                  className="w-24 accent-emerald-700 cursor-pointer"
+                />
+                <span className="text-[10px] font-bold text-slate-600">লোগো:</span>
+                <input
+                  type="range"
+                  min={0.4}
+                  max={1.5}
+                  step={0.05}
+                  value={watermarkScale}
+                  onChange={(e) => handleWatermarkScaleChange(Number(e.target.value))}
+                  className="w-24 accent-emerald-700 cursor-pointer"
+                />
               </div>
+            </div>
+          )}
+        </div>
 
+        <div className="mb-4 flex flex-wrap gap-1.5">
+          {fieldChips.map((chip) => {
+            const checked = fields[chip.key];
+            return (
               <button
+                key={chip.key}
                 type="button"
-                onClick={() => setSelectedFamilyRootUid(null)}
-                className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white transition cursor-pointer shrink-0"
+                onClick={() => toggleField(chip.key)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                  checked
+                    ? "bg-emerald-900 text-white border-emerald-900"
+                    : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                }`}
               >
-                <X className="h-5 w-5" />
+                {checked && <Check className="h-3 w-3 text-amber-300" />}
+                <span>{chip.label}</span>
               </button>
+            );
+          })}
+        </div>
+
+        <div className="mb-4 rounded-2xl border border-emerald-200/80 bg-slate-100/80 p-3.5 flex justify-center overflow-x-auto">
+          <div
+            style={{ width: `${previewWidthPx}px` }}
+            className="shrink-0 bg-white text-black border border-black/30 rounded-xl p-3.5 shadow-sm grayscale"
+          >
+            <div
+              style={{ fontSize: `${Math.max(12, Math.round(15 * effectiveScale))}px` }}
+              className="rounded-full bg-black text-white font-black py-1 px-3 text-center"
+            >
+              ভোটার তথ্য স্লিপ
             </div>
-
-            <div className="p-4 sm:p-6 overflow-y-auto bg-gradient-to-b from-[#eef8f3] to-[#f8fcfa] space-y-2">
-              {(() => {
-                const parents = activeFamilyRelations.filter(
-                  (r) => r.relation === "বাবা" || r.relation === "মা"
-                );
-                const sameGen = activeFamilyRelations.filter(
-                  (r) =>
-                    r.relation === "আপন ভাই / বোন" ||
-                    r.relation === "সম্ভাব্য বোন / ভাই" ||
-                    r.relation === "সম্ভাব্য ভাই / বোন" ||
-                    r.relation === "স্বামী / স্ত্রী"
-                );
-                const children = activeFamilyRelations.filter(
-                  (r) => r.relation === "সন্তান"
-                );
-
-                const renderNodeCard = (
-                  v: VoterWithSource,
-                  nodeUid: string,
-                  roleLabel: RelationType | "নির্বাচিত ভোটার",
-                  theme: "parent" | "root" | "ownSibling" | "possibleSibling" | "child",
-                  keyStr: string
-                ) => {
-                  const isNodeCopied = copiedId === keyStr;
-                  const styles = {
-                    parent:
-                      "border-indigo-300 bg-indigo-50/70 ring-1 ring-indigo-200/60",
-                    root:
-                      "border-2 border-emerald-700 bg-emerald-50/80 ring-2 ring-emerald-600/30 shadow-md",
-                    ownSibling:
-                      "border-2 border-blue-600 bg-blue-50/35 ring-2 ring-blue-500/20 shadow-xs",
-                    possibleSibling:
-                      "border-teal-300 bg-teal-50/40 border-dashed hover:border-teal-500",
-                    child:
-                      "border-amber-300 bg-amber-50/60 hover:border-amber-400",
-                  }[theme];
-
-                  const badgeStyles = {
-                    parent: "bg-indigo-700 text-white",
-                    root: "bg-emerald-700 text-white",
-                    ownSibling: "bg-blue-700 text-white",
-                    possibleSibling: "bg-teal-700 text-white",
-                    child: "bg-amber-600 text-white",
-                  }[theme];
-
-                  return (
-                    <div
-                      key={keyStr}
-                      className={`rounded-2xl border bg-white p-3.5 sm:p-4 transition ${styles}`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="px-2 py-0.5 rounded-md bg-slate-800 text-white text-[10px] font-bold">
-                            #{v.serial}
-                          </span>
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${badgeStyles}`}
-                          >
-                            {roleLabel}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => onToggleStar(nodeUid)}
-                            className={`inline-flex items-center justify-center rounded-lg border p-1.5 transition cursor-pointer ${
-                              v.isStarred
-                                ? "border-amber-400 bg-amber-400 text-white"
-                                : "border-amber-200 bg-white text-amber-500 hover:border-amber-400 hover:bg-amber-50"
-                            }`}
-                            title={
-                              v.isStarred
-                                ? "গুরুত্বপূর্ণ তালিকা থেকে সরান"
-                                : "গুরুত্বপূর্ণ তালিকায় সেভ করুন"
-                            }
-                          >
-                            <Star
-                              className={`h-3 w-3 ${
-                                v.isStarred ? "fill-white text-white" : ""
-                              }`}
-                            />
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPrintBatchVoters(null);
-                              setPrintVoter(v);
-                            }}
-                            className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-white px-2 py-1.5 text-[11px] font-bold text-teal-800 hover:border-teal-400 hover:bg-teal-600 hover:text-white transition cursor-pointer"
-                            title="Custom ও Share Mini Print"
-                          >
-                            <Printer className="h-3 w-3" />
-                            <span>প্রিন্ট</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleCopy(v, keyStr)}
-                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
-                              isNodeCopied
-                                ? "border-emerald-700 bg-emerald-700 text-white"
-                                : "border-slate-200 bg-white text-slate-700 hover:bg-emerald-600 hover:text-white"
-                            }`}
-                          >
-                            {isNodeCopied ? (
-                              <Check className="h-3 w-3" />
-                            ) : (
-                              <Copy className="h-3 w-3" />
-                            )}
-                            <span>কপি</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      <h4 className="mt-2 text-sm sm:text-base font-extrabold text-slate-900 break-words">
-                        {v.name}
-                      </h4>
-
-                      <div className="mt-2.5">
-                        <button
-                          type="button"
-                          onClick={() => onToggleSerialGiven(nodeUid)}
-                          className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
-                            v.isSerialGiven
-                              ? "border-emerald-600 bg-emerald-600 text-white shadow-2xs"
-                              : "border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50"
-                          }`}
-                        >
-                          <CheckCircle2
-                            className={`h-3.5 w-3.5 ${
-                              v.isSerialGiven ? "text-white" : "text-emerald-600"
-                            }`}
-                          />
-                          <span>
-                            {v.isSerialGiven
-                              ? "✓ সিরিয়াল দেওয়া হয়েছে"
-                              : "সিরিয়াল দেওয়া হয়েছে মার্ক করুন"}
-                          </span>
-                        </button>
-                      </div>
-
-                      <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                        <div className="rounded-xl border border-slate-200/90 bg-[#f7faf8] px-2.5 py-1.5">
-                          <span className="block text-[10px] font-semibold text-slate-500">
-                            পিতা / স্বামী
-                          </span>
-                          <span className="text-xs font-bold text-slate-800 break-words">
-                            {v.fatherName || "-"}
-                          </span>
-                        </div>
-
-                        <div className="rounded-xl border border-slate-200/90 bg-[#f7faf8] px-2.5 py-1.5">
-                          <span className="block text-[10px] font-semibold text-slate-500">
-                            মাতার নাম
-                          </span>
-                          <span className="text-xs font-bold text-slate-800 break-words">
-                            {v.motherName || "-"}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="mt-2 pt-2 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-700">
-                        <span>
-                          <span className="text-slate-500">পেশা:</span>{" "}
-                          <strong className="font-bold">{v.occupation || "-"}</strong>
-                        </span>
-                        <span>
-                          <span className="text-slate-500">জন্ম:</span>{" "}
-                          <strong className="font-bold">{v.dob || "-"}</strong>
-                        </span>
-                      </div>
-
-                      {v.address && (
-                        <div className="mt-2 rounded-xl border border-emerald-200/70 bg-emerald-50/60 px-2.5 py-1.5 text-[11px] text-slate-800 leading-relaxed">
-                          <span className="text-slate-500 font-normal">ঠিকানা: </span>
-                          <span className="font-medium">{v.address}</span>
-                        </div>
-                      )}
-                    </div>
-                  );
-                };
-
-                return (
-                  <div className="flex flex-col items-center">
-                    <div className="w-full">
-                      <p className="text-center text-[11px] font-extrabold uppercase tracking-wider text-indigo-800 mb-2">
-                        প্রজন্ম ১ • পিতা ও মাতা
-                      </p>
-                      {parents.length > 0 ? (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          {parents.map((p, idx) => {
-                            const pUid = p.voter._uid || `parent-${idx}`;
-                            return renderNodeCard(
-                              p.voter,
-                              pUid,
-                              p.relation,
-                              "parent",
-                              `tree-parent-${idx}-${pUid}`
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <div className="rounded-2xl border border-dashed border-indigo-300 bg-indigo-50/40 px-4 py-2.5 text-center text-xs text-slate-700">
-                          <span className="font-bold text-indigo-900">পিতা/স্বামী:</span>{" "}
-                          {selectedFamilyRoot.voter.fatherName} &nbsp;|&nbsp;{" "}
-                          <span className="font-bold text-indigo-900">মাতা:</span>{" "}
-                          {selectedFamilyRoot.voter.motherName}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="h-6 w-0.5 bg-emerald-400 my-1" />
-
-                    <div className="w-full">
-                      <p className="text-center text-[11px] font-extrabold uppercase tracking-wider text-emerald-800 mb-2">
-                        প্রজন্ম ২ • মূল ভোটার, স্বামী/স্ত্রী ও ভাই-বোন ({sameGen.length + 1} জন)
-                      </p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        {renderNodeCard(
-                          selectedFamilyRoot.voter,
-                          selectedFamilyRoot.uid,
-                          "নির্বাচিত ভোটার",
-                          "root",
-                          `tree-root-${selectedFamilyRoot.uid}`
-                        )}
-                        {sameGen.map((s, idx) => {
-                          const sUid = s.voter._uid || `sib-${idx}`;
-                          const nodeTheme =
-                            s.relation === "আপন ভাই / বোন"
-                              ? "ownSibling"
-                              : "possibleSibling";
-                          return renderNodeCard(
-                            s.voter,
-                            sUid,
-                            s.relation,
-                            nodeTheme,
-                            `tree-sib-${idx}-${sUid}`
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {children.length > 0 && (
-                      <>
-                        <div className="h-6 w-0.5 bg-amber-400 my-1" />
-                        <div className="w-full">
-                          <p className="text-center text-[11px] font-extrabold uppercase tracking-wider text-amber-800 mb-2">
-                            প্রজন্ম ৩ • সন্তানগণ ({children.length} জন)
-                          </p>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            {children.map((c, idx) => {
-                              const cUid = c.voter._uid || `child-${idx}`;
-                              return renderNodeCard(
-                                c.voter,
-                                cUid,
-                                "সন্তান",
-                                "child",
-                                `tree-child-${idx}-${cUid}`
-                              );
-                            })}
-                          </div>
-                        </div>
-                      </>
-                    )}
+            <p
+              style={{ fontSize: `${Math.max(8.5, Math.round(10 * effectiveScale))}px` }}
+              className="mt-1 font-bold text-black text-center"
+            >
+              নির্বাচন কমিশনের তথ্য অনুযায়ী যাচাই করুন
+            </p>
+            <div
+              style={{
+                minHeight: `${Math.round(92 * effectiveScale)}px`,
+                fontSize: `${Math.max(10, Math.round(11.5 * effectiveScale))}px`,
+              }}
+              className="relative mt-2 py-1.5 overflow-hidden space-y-1.5"
+            >
+              {watermarkUrl && (
+                <img
+                  src={watermarkUrl}
+                  alt="Watermark Preview"
+                  style={{
+                    opacity: watermarkOpacity,
+                    maxHeight: `${previewLogoMaxH}%`,
+                    maxWidth: `${previewLogoMaxW}%`,
+                  }}
+                  className="pointer-events-none absolute inset-0 m-auto object-contain z-0"
+                />
+              )}
+              <div className="relative z-10 space-y-1.5">
+                {slipRows.map((row) => (
+                  <div key={row.label} className="grid grid-cols-12 gap-1 items-start">
+                    <span className="col-span-5 font-bold text-black flex items-center gap-1">
+                      <span>{row.icon}</span>
+                      <span className="truncate">{row.label}</span>
+                    </span>
+                    <span className="col-span-1 font-extrabold text-center text-black">:</span>
+                    <span className="col-span-6 font-extrabold text-black break-words">
+                      {row.value}
+                    </span>
                   </div>
-                );
-              })()}
+                ))}
+              </div>
             </div>
+            {activeBanner && (
+              <div
+                style={{ fontSize: `${Math.max(9.5, Math.round(11 * effectiveScale))}px` }}
+                className="mt-2 pt-1.5 border-t border-dashed border-black text-center font-extrabold text-black"
+              >
+                {activeBanner}
+              </div>
+            )}
+            <p
+              style={{ fontSize: `${Math.max(8, Math.round(9.5 * effectiveScale))}px` }}
+              className="mt-1.5 text-center text-neutral-700"
+            >
+              Developed by Rakib Hasan
+            </p>
           </div>
         </div>
-      )}
+
+        {shareFeedback && (
+          <p className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 mb-3 text-center">
+            {shareFeedback}
+          </p>
+        )}
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={handleSharePrint}
+            className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-emerald-700 bg-emerald-50 hover:bg-emerald-100 py-2.5 text-xs font-extrabold text-emerald-900 transition cursor-pointer"
+          >
+            <Share2 className="h-4 w-4" />
+            <span>Share Print</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleCustomPrint}
+            className="inline-flex items-center justify-center gap-1.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 py-2.5 text-xs font-extrabold text-white shadow-sm transition cursor-pointer"
+          >
+            <Printer className="h-4 w-4" />
+            <span>
+              {slipList.length > 1 ? `Print All (${slipList.length})` : "Custom Print"}
+            </span>
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

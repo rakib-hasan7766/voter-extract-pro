@@ -14,6 +14,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Palette,
+  Bluetooth,
+  BluetoothConnected,
 } from "lucide-react";
 import { VoterWithSource } from "@/app/page";
 
@@ -87,60 +89,12 @@ const PRINT_SIZE_OPTIONS: PrintSizeConfig[] = [
 ];
 
 const READY_DESIGNS: ReadyDesignConfig[] = [
-  {
-    id: "corner-bracket",
-    label: "কর্নার ব্র্যাকেট",
-    shortDesc: "৪ কোণায় বোল্ড ফ্রেম",
-    pillBg: "#000000",
-    pillText: "#ffffff",
-    frameStyle: "corner",
-    bannerStyle: "double",
-  },
-  {
-    id: "classic-frame",
-    label: "ক্লাসিক ফ্রেম",
-    shortDesc: "ডাবল লাইন বর্ডার",
-    pillBg: "#064e3b",
-    pillText: "#ffffff",
-    frameStyle: "classic",
-    bannerStyle: "solid",
-  },
-  {
-    id: "royal-double",
-    label: "রয়্যাল ডাবল",
-    shortDesc: "অভিজাত ইনার ফ্রেম",
-    pillBg: "#111827",
-    pillText: "#fef3c7",
-    frameStyle: "royal",
-    bannerStyle: "double",
-  },
-  {
-    id: "dark-ribbon",
-    label: "ডার্ক রিবন",
-    shortDesc: "হেডার ও ফুটার ব্যান্ড",
-    pillBg: "#0f172a",
-    pillText: "#ffffff",
-    frameStyle: "ribbon",
-    bannerStyle: "pill",
-  },
-  {
-    id: "dashed-slip",
-    label: "ড্যাশড স্লিপ",
-    shortDesc: "কাটিং লাইন স্টাইল",
-    pillBg: "#000000",
-    pillText: "#ffffff",
-    frameStyle: "dashed",
-    bannerStyle: "dashed",
-  },
-  {
-    id: "minimal-clean",
-    label: "মিনিমাল ক্লিন",
-    shortDesc: "হালকা পরিচ্ছন্ন বর্ডার",
-    pillBg: "#1f2937",
-    pillText: "#ffffff",
-    frameStyle: "minimal",
-    bannerStyle: "dashed",
-  },
+  { id: "corner-bracket", label: "কর্নার ব্র্যাকেট", shortDesc: "৪ কোণায় বোল্ড ফ্রেম", pillBg: "#000000", pillText: "#ffffff", frameStyle: "corner", bannerStyle: "double" },
+  { id: "classic-frame", label: "ক্লাসিক ফ্রেম", shortDesc: "ডাবল লাইন বর্ডার", pillBg: "#064e3b", pillText: "#ffffff", frameStyle: "classic", bannerStyle: "solid" },
+  { id: "royal-double", label: "রয়্যাল ডাবল", shortDesc: "অভিজাত ইনার ফ্রেম", pillBg: "#111827", pillText: "#fef3c7", frameStyle: "royal", bannerStyle: "double" },
+  { id: "dark-ribbon", label: "ডার্ক রিবন", shortDesc: "হেডার ও ফুটার ব্যান্ড", pillBg: "#0f172a", pillText: "#ffffff", frameStyle: "ribbon", bannerStyle: "pill" },
+  { id: "dashed-slip", label: "ড্যাশড স্লিপ", shortDesc: "কাটিং লাইন স্টাইল", pillBg: "#000000", pillText: "#ffffff", frameStyle: "dashed", bannerStyle: "dashed" },
+  { id: "minimal-clean", label: "মিনিমাল ক্লিন", shortDesc: "হালকা পরিচ্ছন্ন বর্ডার", pillBg: "#1f2937", pillText: "#ffffff", frameStyle: "minimal", bannerStyle: "dashed" },
 ];
 
 const WATERMARK_STORAGE_KEY = "voter_mini_print_marka_logo_v1";
@@ -151,6 +105,8 @@ const CUSTOM_BANNER_ENABLED_KEY = "voter_mini_print_custom_banner_enabled_v1";
 const PRINT_SIZE_STORAGE_KEY = "voter_mini_print_preset_size_v1";
 const SLIP_SCALE_STORAGE_KEY = "voter_mini_print_slip_scale_v1";
 const READY_DESIGN_STORAGE_KEY = "voter_mini_print_ready_design_v1";
+const BT_SERVICE_UUID_KEY = "voter_mini_print_bt_service_uuid_v1";
+const BT_CHAR_UUID_KEY = "voter_mini_print_bt_char_uuid_v1";
 
 const SLIP_FONT_FAMILY =
   '"Hind Siliguri", "Tiro Bangla", "Noto Sans Bengali", Georgia, serif';
@@ -181,6 +137,15 @@ export default function MiniPrintModal({
     "সৎ ব্যক্তিকে বেছে নিন, মনের মত করে ভোট দিন।"
   );
   const [isBannerEnabled, setIsBannerEnabled] = useState<boolean>(true);
+
+  // Bluetooth states
+  const [btDeviceName, setBtDeviceName] = useState<string | null>(null);
+  const [btChar, setBtChar] = useState<any>(null);
+  const [isBtConnecting, setIsBtConnecting] = useState<boolean>(false);
+  const [isBtPrinting, setIsBtPrinting] = useState<boolean>(false);
+  const [btServiceUuid, setBtServiceUuid] = useState<string>("000018f0-0000-1000-8000-00805f9b34fb");
+  const [btCharUuid, setBtCharUuid] = useState<string>("00002af1-0000-1000-8000-00805f9b34fb");
+  const [showBtConfig, setShowBtConfig] = useState<boolean>(false);
 
   const markaInputRef = useRef<HTMLInputElement>(null);
 
@@ -219,11 +184,7 @@ export default function MiniPrintModal({
     const savedLogoScale = window.localStorage.getItem(WATERMARK_SCALE_STORAGE_KEY);
     if (savedLogoScale !== null) {
       const parsedLogoScale = Number(savedLogoScale);
-      if (
-        !Number.isNaN(parsedLogoScale) &&
-        parsedLogoScale >= 0.4 &&
-        parsedLogoScale <= 1.5
-      ) {
+      if (!Number.isNaN(parsedLogoScale) && parsedLogoScale >= 0.4 && parsedLogoScale <= 1.5) {
         setWatermarkScale(parsedLogoScale);
       }
     }
@@ -239,6 +200,11 @@ export default function MiniPrintModal({
 
     const savedEnabled = window.localStorage.getItem(CUSTOM_BANNER_ENABLED_KEY);
     if (savedEnabled !== null) setIsBannerEnabled(savedEnabled === "true");
+
+    const savedSvc = window.localStorage.getItem(BT_SERVICE_UUID_KEY);
+    if (savedSvc) setBtServiceUuid(savedSvc);
+    const savedChar = window.localStorage.getItem(BT_CHAR_UUID_KEY);
+    if (savedChar) setBtCharUuid(savedChar);
   }, []);
 
   const activeDesign = useMemo(
@@ -261,54 +227,42 @@ export default function MiniPrintModal({
   const handleDesignChange = (nextDesign: ReadyDesignId) => {
     setSelectedDesign(nextDesign);
     if (typeof window !== "undefined") {
-      try {
-        window.localStorage.setItem(READY_DESIGN_STORAGE_KEY, nextDesign);
-      } catch {}
+      try { window.localStorage.setItem(READY_DESIGN_STORAGE_KEY, nextDesign); } catch {}
     }
   };
 
   const handleSizeChange = (nextSize: PrintPresetSize) => {
     setSelectedSize(nextSize);
     if (typeof window !== "undefined") {
-      try {
-        window.localStorage.setItem(PRINT_SIZE_STORAGE_KEY, nextSize);
-      } catch {}
+      try { window.localStorage.setItem(PRINT_SIZE_STORAGE_KEY, nextSize); } catch {}
     }
   };
 
   const handleScaleChange = (value: number) => {
     setSlipScale(value);
     if (typeof window !== "undefined") {
-      try {
-        window.localStorage.setItem(SLIP_SCALE_STORAGE_KEY, String(value));
-      } catch {}
+      try { window.localStorage.setItem(SLIP_SCALE_STORAGE_KEY, String(value)); } catch {}
     }
   };
 
   const handleOpacityChange = (value: number) => {
     setWatermarkOpacity(value);
     if (typeof window !== "undefined") {
-      try {
-        window.localStorage.setItem(WATERMARK_OPACITY_STORAGE_KEY, String(value));
-      } catch {}
+      try { window.localStorage.setItem(WATERMARK_OPACITY_STORAGE_KEY, String(value)); } catch {}
     }
   };
 
   const handleWatermarkScaleChange = (value: number) => {
     setWatermarkScale(value);
     if (typeof window !== "undefined") {
-      try {
-        window.localStorage.setItem(WATERMARK_SCALE_STORAGE_KEY, String(value));
-      } catch {}
+      try { window.localStorage.setItem(WATERMARK_SCALE_STORAGE_KEY, String(value)); } catch {}
     }
   };
 
   const handleBannerChange = (value: string) => {
     setCustomBannerText(value);
     if (typeof window !== "undefined") {
-      try {
-        window.localStorage.setItem(CUSTOM_BANNER_STORAGE_KEY, value);
-      } catch {}
+      try { window.localStorage.setItem(CUSTOM_BANNER_STORAGE_KEY, value); } catch {}
     }
   };
 
@@ -316,9 +270,7 @@ export default function MiniPrintModal({
     const next = !isBannerEnabled;
     setIsBannerEnabled(next);
     if (typeof window !== "undefined") {
-      try {
-        window.localStorage.setItem(CUSTOM_BANNER_ENABLED_KEY, String(next));
-      } catch {}
+      try { window.localStorage.setItem(CUSTOM_BANNER_ENABLED_KEY, String(next)); } catch {}
     }
   };
 
@@ -343,9 +295,7 @@ export default function MiniPrintModal({
           const compressedDataUrl = canvas.toDataURL("image/png", 0.9);
           setWatermarkUrl(compressedDataUrl);
           if (typeof window !== "undefined") {
-            try {
-              window.localStorage.setItem(WATERMARK_STORAGE_KEY, compressedDataUrl);
-            } catch {}
+            try { window.localStorage.setItem(WATERMARK_STORAGE_KEY, compressedDataUrl); } catch {}
           }
           setShareFeedback("ওয়াটারমার্ক লোগো সেভ হয়েছে—সব স্লিপে বসবে।");
         }
@@ -358,9 +308,7 @@ export default function MiniPrintModal({
 
   const handleRemoveMarka = () => {
     setWatermarkUrl(null);
-    if (typeof window !== "undefined") {
-      window.localStorage.removeItem(WATERMARK_STORAGE_KEY);
-    }
+    if (typeof window !== "undefined") window.localStorage.removeItem(WATERMARK_STORAGE_KEY);
     setShareFeedback("ওয়াটারমার্ক লোগো সরানো হয়েছে।");
   };
 
@@ -396,6 +344,89 @@ export default function MiniPrintModal({
     () => buildRowsForVoter(currentVoter),
     [currentVoter, fields]
   );
+
+  const handleConnectBluetooth = async () => {
+    setShareFeedback(null);
+    const nav = typeof navigator !== "undefined" ? (navigator as any) : null;
+    if (!nav?.bluetooth) {
+      setShareFeedback("এই ব্রাউজারে Web Bluetooth নেই (Android Chrome/Edge ব্যবহার করুন)।");
+      return;
+    }
+
+    setIsBtConnecting(true);
+    try {
+      const svc = btServiceUuid.trim().toLowerCase();
+      const ch = btCharUuid.trim().toLowerCase();
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(BT_SERVICE_UUID_KEY, svc);
+        window.localStorage.setItem(BT_CHAR_UUID_KEY, ch);
+      }
+
+      const device = await nav.bluetooth.requestDevice({
+        acceptAllDevices: true,
+        optionalServices: [svc],
+      });
+
+      const server = await device.gatt?.connect();
+      const service = await server?.getPrimaryService(svc);
+      const characteristic = await service?.getCharacteristic(ch);
+
+      setBtDeviceName(device.name || "Bluetooth Printer");
+      setBtChar(characteristic);
+      setShareFeedback(`কানেক্ট হয়েছে: ${device.name || "Bluetooth Printer"}`);
+    } catch {
+      setShareFeedback("Bluetooth কানেক্ট করা যায়নি বা বাতিল হয়েছে।");
+    } finally {
+      setIsBtConnecting(false);
+    }
+  };
+
+  const sendEscPosChunked = async (char: any, data: Uint8Array) => {
+    const chunkSize = 120;
+    for (let i = 0; i < data.length; i += chunkSize) {
+      const slice = data.slice(i, i + chunkSize);
+      if (typeof char.writeValueWithoutResponse === "function") {
+        await char.writeValueWithoutResponse(slice);
+      } else {
+        await char.writeValue(slice);
+      }
+    }
+  };
+
+  const handleBluetoothPrint = async () => {
+    if (!btChar) {
+      await handleConnectBluetooth();
+      return;
+    }
+
+    setIsBtPrinting(true);
+    setShareFeedback(null);
+    try {
+      const encoder = new TextEncoder();
+      const initCmd = new Uint8Array([0x1b, 0x40]); // ESC @
+      const feedCutCmd = new Uint8Array([0x0a, 0x0a, 0x0a]);
+
+      for (const v of slipList) {
+        const rows = buildRowsForVoter(v);
+        const lines = [
+          "=== VOTER SLIP ===",
+          ...rows.map((r) => `${r.label}: ${r.value}`),
+          ...(activeBanner ? [activeBanner] : []),
+          "Developed by Rakib Hasan",
+          "----------------",
+        ].join("\n");
+
+        await sendEscPosChunked(btChar, initCmd);
+        await sendEscPosChunked(btChar, encoder.encode(lines + "\n"));
+        await sendEscPosChunked(btChar, feedCutCmd);
+      }
+      setShareFeedback(`${slipList.length}টি স্লিপ Bluetooth প্রিন্টারে পাঠানো হয়েছে।`);
+    } catch {
+      setShareFeedback("Bluetooth প্রিন্ট পাঠাতে সমস্যা হয়েছে।");
+    } finally {
+      setIsBtPrinting(false);
+    }
+  };
 
   const getDesignCss = (design: ReadyDesignConfig, s: number) => {
     const frameMap: Record<ReadyDesignConfig["frameStyle"], string> = {
@@ -604,18 +635,10 @@ export default function MiniPrintModal({
       ctx.lineWidth = 8;
       const cLen = 36;
       ctx.beginPath();
-      ctx.moveTo(14, 14 + cLen);
-      ctx.lineTo(14, 14);
-      ctx.lineTo(14 + cLen, 14);
-      ctx.moveTo(width - 14 - cLen, 14);
-      ctx.lineTo(width - 14, 14);
-      ctx.lineTo(width - 14, 14 + cLen);
-      ctx.moveTo(14, height - 14 - cLen);
-      ctx.lineTo(14, height - 14);
-      ctx.lineTo(14 + cLen, height - 14);
-      ctx.moveTo(width - 14 - cLen, height - 14);
-      ctx.lineTo(width - 14, height - 14);
-      ctx.lineTo(width - 14, height - 14 - cLen);
+      ctx.moveTo(14, 14 + cLen); ctx.lineTo(14, 14); ctx.lineTo(14 + cLen, 14);
+      ctx.moveTo(width - 14 - cLen, 14); ctx.lineTo(width - 14, 14); ctx.lineTo(width - 14, 14 + cLen);
+      ctx.moveTo(14, height - 14 - cLen); ctx.lineTo(14, height - 14); ctx.lineTo(14 + cLen, height - 14);
+      ctx.moveTo(width - 14 - cLen, height - 14); ctx.lineTo(width - 14, height - 14); ctx.lineTo(width - 14, height - 14 - cLen);
       ctx.stroke();
     }
 
@@ -668,10 +691,8 @@ export default function MiniPrintModal({
       ctx.strokeStyle = "#111827";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(pad + 12, by);
-      ctx.lineTo(width - pad - 12, by);
-      ctx.moveTo(pad + 12, by + 44);
-      ctx.lineTo(width - pad - 12, by + 44);
+      ctx.moveTo(pad + 12, by); ctx.lineTo(width - pad - 12, by);
+      ctx.moveTo(pad + 12, by + 44); ctx.lineTo(width - pad - 12, by + 44);
       ctx.stroke();
 
       ctx.textAlign = "center";
@@ -779,6 +800,61 @@ export default function MiniPrintModal({
           >
             <X className="h-4 w-4" />
           </button>
+        </div>
+
+        {/* Bluetooth Connect & Print Bar */}
+        <div className="mb-4 rounded-2xl border border-sky-200 bg-sky-50/70 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-sky-950">
+                {btChar ? (
+                  <BluetoothConnected className="h-4 w-4 text-sky-700 shrink-0" />
+                ) : (
+                  <Bluetooth className="h-4 w-4 text-sky-700 shrink-0" />
+                )}
+                <span className="truncate">
+                  {btDeviceName ? `যুক্ত: ${btDeviceName}` : "Bluetooth প্রিন্টার"}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowBtConfig((p) => !p)}
+                className="px-2 py-1 rounded-lg border border-sky-300 bg-white text-[10px] font-bold text-sky-900 cursor-pointer"
+              >
+                UUID
+              </button>
+              <button
+                type="button"
+                disabled={isBtConnecting}
+                onClick={handleConnectBluetooth}
+                className="px-2.5 py-1 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+              >
+                {isBtConnecting ? "কানেক্ট হচ্ছে..." : btChar ? "পুনরায় যুক্ত" : "Connect"}
+              </button>
+            </div>
+          </div>
+
+          {showBtConfig && (
+            <div className="mt-2.5 pt-2.5 border-t border-sky-200 space-y-1.5">
+              <input
+                type="text"
+                value={btServiceUuid}
+                onChange={(e) => setBtServiceUuid(e.target.value)}
+                placeholder="Service UUID"
+                className="w-full rounded-lg border border-sky-300 bg-white px-2.5 py-1 text-[11px] font-mono text-slate-900"
+              />
+              <input
+                type="text"
+                value={btCharUuid}
+                onChange={(e) => setBtCharUuid(e.target.value)}
+                placeholder="Characteristic UUID"
+                className="w-full rounded-lg border border-sky-300 bg-white px-2.5 py-1 text-[11px] font-mono text-slate-900"
+              />
+            </div>
+          )}
         </div>
 
         {slipList.length > 1 && (
@@ -1107,24 +1183,37 @@ export default function MiniPrintModal({
           </p>
         )}
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-3 gap-2">
           <button
             type="button"
             disabled={isSharingJpg}
             onClick={handleShareJpg}
-            className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-emerald-700 bg-emerald-50 hover:bg-emerald-100 py-2.5 text-xs font-extrabold text-emerald-900 transition cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-1 rounded-2xl border border-emerald-700 bg-emerald-50 hover:bg-emerald-100 py-2.5 text-[11px] font-extrabold text-emerald-900 transition cursor-pointer disabled:opacity-50"
           >
-            <Share2 className="h-4 w-4" />
-            <span>{isSharingJpg ? "JPG হচ্ছে..." : "Share JPG"}</span>
+            <Share2 className="h-3.5 w-3.5" />
+            <span>{isSharingJpg ? "JPG..." : "Share JPG"}</span>
           </button>
+
+          <button
+            type="button"
+            disabled={isBtPrinting}
+            onClick={handleBluetoothPrint}
+            className="inline-flex items-center justify-center gap-1 rounded-2xl bg-sky-700 hover:bg-sky-800 py-2.5 text-[11px] font-extrabold text-white shadow-sm transition cursor-pointer disabled:opacity-50"
+          >
+            <Bluetooth className="h-3.5 w-3.5" />
+            <span>
+              {isBtPrinting ? "Printing..." : btChar ? "BT Print" : "BT Connect"}
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={handleCustomPrint}
-            className="inline-flex items-center justify-center gap-1.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 py-2.5 text-xs font-extrabold text-white shadow-sm transition cursor-pointer"
+            className="inline-flex items-center justify-center gap-1 rounded-2xl bg-emerald-700 hover:bg-emerald-800 py-2.5 text-[11px] font-extrabold text-white shadow-sm transition cursor-pointer"
           >
-            <Printer className="h-4 w-4" />
+            <Printer className="h-3.5 w-3.5" />
             <span>
-              {slipList.length > 1 ? `Print All (${slipList.length})` : "Custom Print"}
+              {slipList.length > 1 ? `Print (${slipList.length})` : "Print"}
             </span>
           </button>
         </div>

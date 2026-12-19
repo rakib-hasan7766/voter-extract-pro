@@ -76,15 +76,6 @@ const CUSTOM_BANNER_ENABLED_KEY = "voter_mini_print_custom_banner_enabled_v1";
 const PRINT_SIZE_STORAGE_KEY = "voter_mini_print_preset_size_v1";
 const SLIP_SCALE_STORAGE_KEY = "voter_mini_print_slip_scale_v1";
 
-function getNameScale(name?: string): number {
-  const len = (name || "").trim().length;
-  if (len >= 32) return 0.64;
-  if (len >= 26) return 0.72;
-  if (len >= 20) return 0.8;
-  if (len >= 15) return 0.89;
-  return 1;
-}
-
 export default function MiniPrintModal({
   voter,
   voters,
@@ -106,7 +97,7 @@ export default function MiniPrintModal({
   const [watermarkOpacity, setWatermarkOpacity] = useState<number>(0.15);
   const [watermarkScale, setWatermarkScale] = useState<number>(1);
   const [customBannerText, setCustomBannerText] = useState<string>(
-    "ভোট দিন, আপনার অধিকার নিশ্চিত করুন"
+    "সৎ ব্যক্তিকে বেছে নিন, মনের মত করে ভোট দিন।"
   );
   const [isBannerEnabled, setIsBannerEnabled] = useState<boolean>(true);
 
@@ -279,8 +270,8 @@ export default function MiniPrintModal({
   );
 
   const buildRowsForVoter = (targetVoter: VoterWithSource) => {
-    const rows: { icon: string; label: string; value: string; isName?: boolean }[] = [
-      { icon: "▪", label: "ভোটারের নাম", value: targetVoter.name || "-", isName: true },
+    const rows: { icon: string; label: string; value: string }[] = [
+      { icon: "▪", label: "ভোটারের নাম", value: targetVoter.name || "-" },
     ];
     if (fields.serial && targetVoter.serial) {
       rows.push({ icon: "▪", label: "সিরিয়াল নং", value: targetVoter.serial });
@@ -308,11 +299,6 @@ export default function MiniPrintModal({
     [currentVoter, fields, notesByUid]
   );
 
-  const currentNameScale = useMemo(
-    () => getNameScale(currentVoter.name),
-    [currentVoter.name]
-  );
-
   const handleCustomPrint = () => {
     const printWidthMm = activeSizeConfig.contentWidthMm;
     const minHeightMm = activeSizeConfig.minHeightMm;
@@ -327,12 +313,14 @@ export default function MiniPrintModal({
     const slipsMarkup = slipList
       .map((itemVoter, idx) => {
         const rows = buildRowsForVoter(itemVoter);
-        const nameScale = getNameScale(itemVoter.name);
-        const nameFontPx = (10.4 * s * nameScale).toFixed(1);
 
         return `
           <div class="slip-page ${idx > 0 ? "page-break" : ""}" style="min-height:${minHeightMm}mm;">
             <div class="slip-inner">
+              <span class="corner tl"></span>
+              <span class="corner tr"></span>
+              <span class="corner bl"></span>
+              <span class="corner br"></span>
               <div class="title-wrap">
                 <div class="title-pill">ভোটার তথ্য স্লিপ</div>
               </div>
@@ -346,9 +334,7 @@ export default function MiniPrintModal({
                           <tr>
                             <td class="lbl-cell">${r.icon} ${r.label}</td>
                             <td class="col-cell">:</td>
-                            <td class="val-cell ${r.isName ? "name-single-line" : ""}" style="${
-                          r.isName ? `font-size:${nameFontPx}px;` : ""
-                        }">${r.value}</td>
+                            <td class="val-cell">${r.value}</td>
                           </tr>
                         `
                       )
@@ -375,22 +361,26 @@ export default function MiniPrintModal({
         <style>
           @page { size: ${activeSizeConfig.paperCssSize}; margin: 3mm 2mm; }
           * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-          body { font-family: "Noto Sans Bengali", "Hind Siliguri", Arial, sans-serif; width: ${printWidthMm}mm; margin: 0 auto; padding: 1.5mm; color: #000; background: #fff; filter: grayscale(100%); }
+          body { font-family: "Hind Siliguri", "Noto Sans Bengali", Arial, sans-serif; width: ${printWidthMm}mm; margin: 0 auto; padding: 1.5mm; color: #000; background: #fff; filter: grayscale(100%); }
           .slip-page { margin-top: 2.5mm; margin-bottom: 4.5mm; break-inside: avoid; page-break-inside: avoid; }
           .slip-page:first-child { margin-top: 1mm; }
           .page-break { page-break-before: always; break-before: page; }
-          .slip-inner { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: space-between; border: 1.6px solid #000; border-radius: 7px; padding: 3.2mm 2.8mm; outline: 0.7px dashed #000; outline-offset: -3.2px; }
+          .slip-inner { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: space-between; border: 1px solid #222; border-radius: 10px; padding: 3.5mm 3mm; }
+          .corner { position: absolute; width: 4.5mm; height: 4.5mm; border-color: #000; border-style: solid; pointer-events: none; }
+          .corner.tl { top: -1.2px; left: -1.2px; border-width: 2.4px 0 0 2.4px; border-top-left-radius: 10px; }
+          .corner.tr { top: -1.2px; right: -1.2px; border-width: 2.4px 2.4px 0 0; border-top-right-radius: 10px; }
+          .corner.bl { bottom: -1.2px; left: -1.2px; border-width: 0 0 2.4px 2.4px; border-bottom-left-radius: 10px; }
+          .corner.br { bottom: -1.2px; right: -1.2px; border-width: 0 2.4px 2.4px 0; border-bottom-right-radius: 10px; }
           .title-wrap { text-align: center; }
           .title-pill { display: inline-block; max-width: 78%; background: #000; color: #fff; font-size: ${(11 * s).toFixed(1)}px; font-weight: 900; padding: ${(2.2 * s).toFixed(1)}px ${(12 * s).toFixed(1)}px; border-radius: 9999px; line-height: 1.2; white-space: nowrap; }
           .middle-watermark-zone { position: relative; margin-top: ${(4.5 * s).toFixed(1)}px; padding: ${(1.5 * s).toFixed(1)}px 0; overflow: hidden; flex: 1; }
           .info-table { position: relative; z-index: 1; width: 100%; border-collapse: collapse; }
-          .info-table td { vertical-align: top; padding: ${(1.8 * s).toFixed(1)}px 0.5px; font-size: ${(9.8 * s).toFixed(1)}px; line-height: 1.28; }
+          .info-table td { vertical-align: top; padding: ${(1.8 * s).toFixed(1)}px 0.5px; font-size: ${(9.9 * s).toFixed(1)}px; line-height: 1.3; }
           .lbl-cell { width: 34%; font-weight: 700; white-space: nowrap; }
           .col-cell { width: 3%; font-weight: 900; text-align: center; padding-right: 1px; }
           .val-cell { width: 63%; font-weight: 900; overflow-wrap: anywhere; }
-          .name-single-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.25px; }
-          .banner-row { margin-top: ${(3.5 * s).toFixed(1)}px; padding-top: ${(2.5 * s).toFixed(1)}px; border-top: 1px dashed #000; text-align: center; font-size: ${(8.8 * s).toFixed(1)}px; font-weight: 800; line-height: 1.22; }
-          .slip-footer { margin-top: ${(2.5 * s).toFixed(1)}px; text-align: center; font-size: ${(7.5 * s).toFixed(1)}px; color: #222; }
+          .banner-row { margin-top: ${(4 * s).toFixed(1)}px; padding: ${(3 * s).toFixed(1)}px ${(5 * s).toFixed(1)}px; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; text-align: center; font-family: "Hind Siliguri", Georgia, serif; font-size: ${(9.2 * s).toFixed(1)}px; font-weight: 700; font-style: italic; letter-spacing: 0.2px; line-height: 1.28; }
+          .slip-footer { margin-top: ${(3 * s).toFixed(1)}px; text-align: center; font-family: Georgia, "Times New Roman", serif; font-style: italic; font-size: ${(8 * s).toFixed(1)}px; letter-spacing: 0.08em; color: #222; }
         </style>
       </head>
       <body>${slipsMarkup}<script>window.onload = function () { window.print(); };</script></body>
@@ -649,9 +639,13 @@ export default function MiniPrintModal({
               width: `${previewWidthPx}px`,
               minHeight: `${previewMinHeightPx}px`,
             }}
-            className="relative shrink-0 bg-white text-black border-2 border-black rounded-xl p-2.5 shadow-sm grayscale flex flex-col justify-between transition-all"
+            className="relative shrink-0 bg-white text-black border border-black/80 rounded-xl p-3 shadow-sm grayscale flex flex-col justify-between transition-all"
           >
-            <div className="pointer-events-none absolute inset-[4px] rounded-[8px] border border-dashed border-black/70" />
+            {/* চার কোণের মার্জিত ফ্রেম-বর্ডার */}
+            <span className="pointer-events-none absolute -top-[1.5px] -left-[1.5px] h-4 w-4 rounded-tl-xl border-t-[3px] border-l-[3px] border-black" />
+            <span className="pointer-events-none absolute -top-[1.5px] -right-[1.5px] h-4 w-4 rounded-tr-xl border-t-[3px] border-r-[3px] border-black" />
+            <span className="pointer-events-none absolute -bottom-[1.5px] -left-[1.5px] h-4 w-4 rounded-bl-xl border-b-[3px] border-l-[3px] border-black" />
+            <span className="pointer-events-none absolute -bottom-[1.5px] -right-[1.5px] h-4 w-4 rounded-br-xl border-b-[3px] border-r-[3px] border-black" />
 
             <div className="relative z-10">
               <div className="text-center">
@@ -682,7 +676,7 @@ export default function MiniPrintModal({
                   {slipRows.map((row) => (
                     <div
                       key={row.label}
-                      className="grid grid-cols-[94px_10px_1fr] gap-0.5 items-center"
+                      className="grid grid-cols-[94px_10px_1fr] gap-0.5 items-start"
                     >
                       <span className="font-bold text-black flex items-center gap-1 whitespace-nowrap">
                         <span>{row.icon}</span>
@@ -690,21 +684,8 @@ export default function MiniPrintModal({
                       </span>
                       <span className="font-extrabold text-center text-black">:</span>
                       <span
-                        style={
-                          row.isName
-                            ? {
-                                fontSize: `${Math.max(
-                                  8.8,
-                                  Math.round(11.5 * slipScale * currentNameScale)
-                                )}px`,
-                              }
-                            : undefined
-                        }
-                        className={`font-extrabold text-black ${
-                          row.isName
-                            ? "whitespace-nowrap overflow-hidden text-ellipsis"
-                            : "break-words"
-                        }`}
+                        style={{ fontSize: `${Math.max(10, Math.round(11.2 * slipScale))}px` }}
+                        className="font-extrabold text-black break-words"
                       >
                         {row.value}
                       </span>
@@ -717,15 +698,21 @@ export default function MiniPrintModal({
             <div className="relative z-10">
               {activeBanner && (
                 <div
-                  style={{ fontSize: `${Math.max(9.5, Math.round(10.5 * slipScale))}px` }}
-                  className="mt-2 pt-1.5 border-t border-dashed border-black text-center font-extrabold text-black leading-snug"
+                  style={{
+                    fontFamily: '"Hind Siliguri", Georgia, serif',
+                    fontSize: `${Math.max(9.8, Math.round(10.8 * slipScale))}px`,
+                  }}
+                  className="mt-2 py-1 px-2 border-y-[1.5px] border-black text-center font-bold italic tracking-wide text-black leading-snug"
                 >
                   {activeBanner}
                 </div>
               )}
               <p
-                style={{ fontSize: `${Math.max(8, Math.round(9 * slipScale))}px` }}
-                className="mt-1 text-center text-neutral-700 leading-tight"
+                style={{
+                  fontFamily: 'Georgia, "Times New Roman", serif',
+                  fontSize: `${Math.max(8.2, Math.round(9.2 * slipScale))}px`,
+                }}
+                className="mt-1.5 text-center italic tracking-[0.08em] text-neutral-700 leading-tight"
               >
                 Developed by Rakib Hasan
               </p>

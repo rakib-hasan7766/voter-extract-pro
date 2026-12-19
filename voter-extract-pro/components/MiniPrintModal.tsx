@@ -76,6 +76,8 @@ const CUSTOM_BANNER_ENABLED_KEY = "voter_mini_print_custom_banner_enabled_v1";
 const PRINT_SIZE_STORAGE_KEY = "voter_mini_print_preset_size_v1";
 const SLIP_SCALE_STORAGE_KEY = "voter_mini_print_slip_scale_v1";
 
+const SLIP_FONT_FAMILY = '"Hind Siliguri", "Tiro Bangla", "Noto Sans Bengali", Georgia, serif';
+
 export default function MiniPrintModal({
   voter,
   voters,
@@ -358,29 +360,33 @@ export default function MiniPrintModal({
       <head>
         <meta charset="utf-8" />
         <title>Voter Slip</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@500;600;700&family=Tiro+Bangla:ital@0;1&display=swap" rel="stylesheet" />
         <style>
           @page { size: ${activeSizeConfig.paperCssSize}; margin: 3mm 2mm; }
           * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-          body { font-family: "Hind Siliguri", "Noto Sans Bengali", Arial, sans-serif; width: ${printWidthMm}mm; margin: 0 auto; padding: 1.5mm; color: #000; background: #fff; filter: grayscale(100%); }
+          body { font-family: ${SLIP_FONT_FAMILY}; width: ${printWidthMm}mm; margin: 0 auto; padding: 1.5mm; color: #000; background: #fff; filter: grayscale(100%); }
           .slip-page { margin-top: 2.5mm; margin-bottom: 4.5mm; break-inside: avoid; page-break-inside: avoid; }
           .slip-page:first-child { margin-top: 1mm; }
           .page-break { page-break-before: always; break-before: page; }
-          .slip-inner { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: space-between; border: 1px solid #222; border-radius: 10px; padding: 3.5mm 3mm; }
-          .corner { position: absolute; width: 4.5mm; height: 4.5mm; border-color: #000; border-style: solid; pointer-events: none; }
-          .corner.tl { top: -1.2px; left: -1.2px; border-width: 2.4px 0 0 2.4px; border-top-left-radius: 10px; }
-          .corner.tr { top: -1.2px; right: -1.2px; border-width: 2.4px 2.4px 0 0; border-top-right-radius: 10px; }
-          .corner.bl { bottom: -1.2px; left: -1.2px; border-width: 0 0 2.4px 2.4px; border-bottom-left-radius: 10px; }
-          .corner.br { bottom: -1.2px; right: -1.2px; border-width: 0 2.4px 2.4px 0; border-bottom-right-radius: 10px; }
-          .title-wrap { text-align: center; }
-          .title-pill { display: inline-block; max-width: 78%; background: #000; color: #fff; font-size: ${(11 * s).toFixed(1)}px; font-weight: 900; padding: ${(2.2 * s).toFixed(1)}px ${(12 * s).toFixed(1)}px; border-radius: 9999px; line-height: 1.2; white-space: nowrap; }
+          .slip-inner { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: space-between; border: 1.2px solid #000; border-radius: 12px; padding: 3.6mm 3mm; box-shadow: inset 0 0 0 1.4px #fff, inset 0 0 0 2.2px #000; }
+          .corner { position: absolute; width: 5.5mm; height: 5.5mm; border-color: #000; border-style: solid; pointer-events: none; }
+          .corner.tl { top: -1.5px; left: -1.5px; border-width: 3px 0 0 3px; border-top-left-radius: 12px; }
+          .corner.tr { top: -1.5px; right: -1.5px; border-width: 3px 3px 0 0; border-top-right-radius: 12px; }
+          .corner.bl { bottom: -1.5px; left: -1.5px; border-width: 0 0 3px 3px; border-bottom-left-radius: 12px; }
+          .corner.br { bottom: -1.5px; right: -1.5px; border-width: 0 3px 3px 0; border-bottom-right-radius: 12px; }
+          .title-wrap { position: relative; text-align: center; }
+          .title-wrap::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid #000; z-index: 0; }
+          .title-pill { position: relative; z-index: 1; display: inline-block; max-width: 78%; background: #000; color: #fff; font-family: "Tiro Bangla", "Hind Siliguri", serif; font-size: ${(11.2 * s).toFixed(1)}px; font-weight: 700; padding: ${(2.2 * s).toFixed(1)}px ${(12 * s).toFixed(1)}px; border-radius: 9999px; line-height: 1.2; white-space: nowrap; }
           .middle-watermark-zone { position: relative; margin-top: ${(4.5 * s).toFixed(1)}px; padding: ${(1.5 * s).toFixed(1)}px 0; overflow: hidden; flex: 1; }
           .info-table { position: relative; z-index: 1; width: 100%; border-collapse: collapse; }
           .info-table td { vertical-align: top; padding: ${(1.8 * s).toFixed(1)}px 0.5px; font-size: ${(9.9 * s).toFixed(1)}px; line-height: 1.3; }
-          .lbl-cell { width: 34%; font-weight: 700; white-space: nowrap; }
-          .col-cell { width: 3%; font-weight: 900; text-align: center; padding-right: 1px; }
-          .val-cell { width: 63%; font-weight: 900; overflow-wrap: anywhere; }
-          .banner-row { margin-top: ${(4 * s).toFixed(1)}px; padding: ${(3 * s).toFixed(1)}px ${(5 * s).toFixed(1)}px; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; text-align: center; font-family: "Hind Siliguri", Georgia, serif; font-size: ${(9.2 * s).toFixed(1)}px; font-weight: 700; font-style: italic; letter-spacing: 0.2px; line-height: 1.28; }
-          .slip-footer { margin-top: ${(3 * s).toFixed(1)}px; text-align: center; font-family: Georgia, "Times New Roman", serif; font-style: italic; font-size: ${(8 * s).toFixed(1)}px; letter-spacing: 0.08em; color: #222; }
+          .lbl-cell { width: 34%; font-weight: 600; white-space: nowrap; }
+          .col-cell { width: 3%; font-weight: 700; text-align: center; padding-right: 1px; }
+          .val-cell { width: 63%; font-weight: 700; overflow-wrap: anywhere; }
+          .banner-row { margin-top: ${(4 * s).toFixed(1)}px; padding: ${(3.2 * s).toFixed(1)}px ${(6 * s).toFixed(1)}px; border-top: 1.5px double #000; border-bottom: 1.5px double #000; text-align: center; font-family: "Tiro Bangla", "Hind Siliguri", serif; font-size: ${(9.6 * s).toFixed(1)}px; font-weight: 700; font-style: italic; letter-spacing: 0.3px; line-height: 1.28; }
+          .slip-footer { margin-top: ${(3 * s).toFixed(1)}px; text-align: center; font-family: "Tiro Bangla", Georgia, serif; font-style: italic; font-weight: 700; font-size: ${(8.8 * s).toFixed(1)}px; letter-spacing: 0.14em; color: #000; }
         </style>
       </head>
       <body>${slipsMarkup}<script>window.onload = function () { window.print(); };</script></body>
@@ -638,20 +644,22 @@ export default function MiniPrintModal({
             style={{
               width: `${previewWidthPx}px`,
               minHeight: `${previewMinHeightPx}px`,
+              fontFamily: SLIP_FONT_FAMILY,
             }}
-            className="relative shrink-0 bg-white text-black border border-black/80 rounded-xl p-3 shadow-sm grayscale flex flex-col justify-between transition-all"
+            className="relative shrink-0 bg-white text-black border border-black rounded-2xl p-3 shadow-sm ring-1 ring-inset ring-black/70 flex flex-col justify-between transition-all"
           >
-            {/* চার কোণের মার্জিত ফ্রেম-বর্ডার */}
-            <span className="pointer-events-none absolute -top-[1.5px] -left-[1.5px] h-4 w-4 rounded-tl-xl border-t-[3px] border-l-[3px] border-black" />
-            <span className="pointer-events-none absolute -top-[1.5px] -right-[1.5px] h-4 w-4 rounded-tr-xl border-t-[3px] border-r-[3px] border-black" />
-            <span className="pointer-events-none absolute -bottom-[1.5px] -left-[1.5px] h-4 w-4 rounded-bl-xl border-b-[3px] border-l-[3px] border-black" />
-            <span className="pointer-events-none absolute -bottom-[1.5px] -right-[1.5px] h-4 w-4 rounded-br-xl border-b-[3px] border-r-[3px] border-black" />
+            {/* চার কোণের ডাবল ব্র্যাকেট বর্ডার */}
+            <span className="pointer-events-none absolute -top-[2px] -left-[2px] h-5 w-5 rounded-tl-2xl border-t-[3px] border-l-[3px] border-emerald-900" />
+            <span className="pointer-events-none absolute -top-[2px] -right-[2px] h-5 w-5 rounded-tr-2xl border-t-[3px] border-r-[3px] border-emerald-900" />
+            <span className="pointer-events-none absolute -bottom-[2px] -left-[2px] h-5 w-5 rounded-bl-2xl border-b-[3px] border-l-[3px] border-emerald-900" />
+            <span className="pointer-events-none absolute -bottom-[2px] -right-[2px] h-5 w-5 rounded-br-2xl border-b-[3px] border-r-[3px] border-emerald-900" />
 
             <div className="relative z-10">
-              <div className="text-center">
+              <div className="relative text-center flex items-center justify-center">
+                <span className="pointer-events-none absolute inset-x-0 top-1/2 h-[1px] bg-black/40" />
                 <span
                   style={{ fontSize: `${Math.max(12, Math.round(14 * slipScale))}px` }}
-                  className="inline-block max-w-[78%] rounded-full bg-black text-white font-black py-1 px-4 leading-tight whitespace-nowrap"
+                  className="relative z-10 inline-block max-w-[78%] rounded-full bg-black text-white font-black py-1 px-4 leading-tight whitespace-nowrap"
                 >
                   ভোটার তথ্য স্লিপ
                 </span>
@@ -669,7 +677,7 @@ export default function MiniPrintModal({
                       maxHeight: `${previewLogoMaxH}%`,
                       maxWidth: `${previewLogoMaxW}%`,
                     }}
-                    className="pointer-events-none absolute inset-0 m-auto object-contain z-0"
+                    className="pointer-events-none absolute inset-0 m-auto object-contain z-0 grayscale"
                   />
                 )}
                 <div className="relative z-10 space-y-1.5">
@@ -678,14 +686,14 @@ export default function MiniPrintModal({
                       key={row.label}
                       className="grid grid-cols-[94px_10px_1fr] gap-0.5 items-start"
                     >
-                      <span className="font-bold text-black flex items-center gap-1 whitespace-nowrap">
+                      <span className="font-semibold text-black flex items-center gap-1 whitespace-nowrap">
                         <span>{row.icon}</span>
                         <span className="truncate">{row.label}</span>
                       </span>
-                      <span className="font-extrabold text-center text-black">:</span>
+                      <span className="font-bold text-center text-black">:</span>
                       <span
                         style={{ fontSize: `${Math.max(10, Math.round(11.2 * slipScale))}px` }}
-                        className="font-extrabold text-black break-words"
+                        className="font-bold text-black break-words"
                       >
                         {row.value}
                       </span>
@@ -699,20 +707,20 @@ export default function MiniPrintModal({
               {activeBanner && (
                 <div
                   style={{
-                    fontFamily: '"Hind Siliguri", Georgia, serif',
-                    fontSize: `${Math.max(9.8, Math.round(10.8 * slipScale))}px`,
+                    fontFamily: '"Tiro Bangla", "Hind Siliguri", serif',
+                    fontSize: `${Math.max(10, Math.round(11.2 * slipScale))}px`,
                   }}
-                  className="mt-2 py-1 px-2 border-y-[1.5px] border-black text-center font-bold italic tracking-wide text-black leading-snug"
+                  className="mt-2 py-1.5 px-2.5 border-y-2 border-double border-black text-center font-bold italic tracking-wide text-slate-950 leading-snug"
                 >
                   {activeBanner}
                 </div>
               )}
               <p
                 style={{
-                  fontFamily: 'Georgia, "Times New Roman", serif',
-                  fontSize: `${Math.max(8.2, Math.round(9.2 * slipScale))}px`,
+                  fontFamily: '"Tiro Bangla", Georgia, serif',
+                  fontSize: `${Math.max(8.8, Math.round(10 * slipScale))}px`,
                 }}
-                className="mt-1.5 text-center italic tracking-[0.08em] text-neutral-700 leading-tight"
+                className="mt-1.5 text-center italic font-extrabold tracking-[0.14em] text-emerald-950 leading-tight"
               >
                 Developed by Rakib Hasan
               </p>

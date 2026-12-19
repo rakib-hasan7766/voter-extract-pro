@@ -798,11 +798,13 @@ export default function VoterSearchDashboard({
   return (
     <div className="pt-3 sm:pt-5 w-full max-w-none px-1.5 sm:px-3 lg:px-4 overflow-x-clip">
       {isViewer && (
-        <div className="mb-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-950 flex items-center gap-2">
-          <Lock className="h-4 w-4 text-amber-700 shrink-0" />
-          <span>
-            Viewer মোড: সার্চ লক করা আছে, প্রতি এলাকায় সর্বোচ্চ {viewerPreviewLimit}টি রেজাল্ট দেখা যাচ্ছে এবং “আরও দেখুন / সবগুলো দেখুন” লক করা আছে।
-          </span>
+        <div className="mb-3 flex justify-center">
+          <div className="w-full max-w-4xl rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs sm:text-sm font-bold text-amber-950 flex items-center justify-center gap-2 text-center shadow-xs">
+            <Lock className="h-4 w-4 text-amber-700 shrink-0" />
+            <span>
+              Viewer মোড: সার্চ লক করা আছে, প্রতি এলাকায় সর্বোচ্চ {viewerPreviewLimit}টি রেজাল্ট দেখা যাচ্ছে এবং “আরও দেখুন / সবগুলো দেখুন” লক করা আছে।
+            </span>
+          </div>
         </div>
       )}
 

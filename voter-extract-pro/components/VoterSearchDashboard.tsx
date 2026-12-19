@@ -407,6 +407,7 @@ export default function VoterSearchDashboard({
 
   const [selectedFamilyRootUid, setSelectedFamilyRootUid] = useState<string | null>(null);
   const [printVoter, setPrintVoter] = useState<VoterWithSource | null>(null);
+  const [printBatchVoters, setPrintBatchVoters] = useState<VoterWithSource[] | null>(null);
 
   const addMoreInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<any>(null);
@@ -462,6 +463,7 @@ export default function VoterSearchDashboard({
 
   useEffect(() => {
     setSelectedUids([]);
+    setPrintBatchVoters(null);
   }, [activeAreaId]);
 
   useEffect(() => {
@@ -753,102 +755,6 @@ export default function VoterSearchDashboard({
       .join("\n------------------\n");
     navigator.clipboard.writeText(combined);
     showBulkNotice(`${selectedVotersWithUid.length} জনের তথ্য কপি হয়েছে।`);
-  };
-
-  const printSlipListHtml = (
-    title: string,
-    items: { voter: VoterWithSource; uid: string; relation?: string }[]
-  ) => {
-    const slipsHtml = items
-      .map(({ voter, uid, relation }) => {
-        const note = cardNotes[uid];
-        return `
-          <div class="slip-card">
-            <div class="slip-head">
-              <strong>#${voter.serial} — ${voter.name}</strong>
-              ${relation ? `<span class="rel">${relation}</span>` : ""}
-            </div>
-            <div class="slip-row"><span>পিতা/স্বামী:</span> ${voter.fatherName || "-"}</div>
-            <div class="slip-row"><span>মাতা:</span> ${voter.motherName || "-"}</div>
-            <div class="slip-row"><span>ঠিকানা:</span> ${voter.address || "-"}</div>
-            ${note ? `<div class="slip-note">নোট: ${note}</div>` : ""}
-          </div>
-        `;
-      })
-      .join("");
-
-    const html = `
-      <!DOCTYPE html>
-      <html lang="bn">
-      <head>
-        <meta charset="utf-8" />
-        <title>${title}</title>
-        <style>
-          @page { size: 58mm auto; margin: 2mm; }
-          * { box-sizing: border-box; }
-          body {
-            font-family: "Noto Sans Bengali", "Hind Siliguri", Arial, sans-serif;
-            width: 54mm;
-            margin: 0 auto;
-            color: #000;
-            background: #fff;
-          }
-          .doc-title {
-            text-align: center;
-            font-size: 12px;
-            font-weight: 900;
-            border-bottom: 1.5px solid #000;
-            padding-bottom: 3px;
-            margin-bottom: 6px;
-          }
-          .slip-card {
-            border-bottom: 1px dashed #000;
-            padding: 5px 0 6px;
-            margin-bottom: 4px;
-            page-break-inside: avoid;
-          }
-          .slip-head {
-            display: flex;
-            justify-content: space-between;
-            gap: 4px;
-            font-size: 11px;
-            margin-bottom: 2px;
-          }
-          .rel {
-            font-size: 8.5px;
-            border: 1px solid #000;
-            border-radius: 999px;
-            padding: 0 5px;
-            white-space: nowrap;
-          }
-          .slip-row {
-            font-size: 9.8px;
-            line-height: 1.3;
-          }
-          .slip-row span { font-weight: 700; }
-          .slip-note {
-            margin-top: 2px;
-            font-size: 9px;
-            font-style: italic;
-          }
-        </style>
-      </head>
-      <body>
-        <div class="doc-title">${title} (${items.length} জন)</div>
-        ${slipsHtml}
-        <script>window.onload = function () { window.print(); };</script>
-      </body>
-      </html>
-    `;
-
-    const win = window.open("", "_blank", "width=420,height=640");
-    if (!win) {
-      window.print();
-      return;
-    }
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
   };
 
   const activeFamilyRelations = useMemo(() => {
@@ -1236,15 +1142,10 @@ export default function VoterSearchDashboard({
             </button>
             <button
               type="button"
-              onClick={() =>
-                printSlipListHtml(
-                  "সিলেক্টেড ভোটার স্লিপ",
-                  selectedVotersWithUid.map((item) => ({
-                    voter: item.voter,
-                    uid: item.uid,
-                  }))
-                )
-              }
+              onClick={() => {
+                setPrintVoter(null);
+                setPrintBatchVoters(selectedVotersWithUid.map((item) => item.voter));
+              }}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-xs font-bold transition cursor-pointer"
             >
               <Printer className="h-3.5 w-3.5" />
@@ -1406,14 +1307,17 @@ export default function VoterSearchDashboard({
                         >
                           <Star
                             className={`h-3.5 w-3.5 ${
-                              voter.isStarred ? "fill-white text-white" : ""
+                              voterpsStarred ? "fill-white text-white" : ""
                             }`}
                           />
                         </button>
 
                         <button
                           type="button"
-                          onClick={() => setPrintVoter(voter)}
+                          onClick={() => {
+                            setPrintBatchVoters(null);
+                            setPrintVoter(voter);
+                          }}
                           className="inline-flex items-center gap-1 rounded-xl border border-teal-200 bg-white px-2 py-1.5 text-xs font-bold text-teal-800 hover:border-teal-400 hover:bg-teal-600 hover:text-white shadow-2xs transition-colors duration-150 active:scale-95 cursor-pointer"
                           title="Custom ও Share Mini Print"
                         >
@@ -1590,7 +1494,7 @@ export default function VoterSearchDashboard({
                       savedNote && (
                         <button
                           type="button"
-                          onClick={() => {
+                          onCpak={() => {
                             setEditingNoteUid(uid);
                             setNoteDraft(savedNote);
                           }}
@@ -1674,11 +1578,16 @@ export default function VoterSearchDashboard({
         </>
       )}
 
-      {printVoter && (
+      {(printVoter || (printBatchVoters && printBatchVoters.length > 0)) && (
         <MiniPrintModal
-          voter={printVoter}
+          voter={printVoter || printBatchVoters![0]}
+          voters={printBatchVoters || undefined}
+          notesByUid={cardNotes}
           areaName={activeAreaName}
-          onClose={() => setPrintVoter(null)}
+          onClose={() => {
+            setPrintVoter(null);
+            setPrintBatchVoters(null);
+          }}
         />
       )}
 
@@ -1786,7 +1695,7 @@ export default function VoterSearchDashboard({
                                 ? "border-amber-400 bg-amber-400 text-white"
                                 : "border-amber-200 bg-white text-amber-500 hover:border-amber-400 hover:bg-amber-50"
                             }`}
-                            title={
+                      par  title={
                               v.isStarred
                                 ? "গুরুত্বপূর্ণ তালিকা থেকে সরান"
                                 : "গুরুত্বপূর্ণ তালিকায় সেভ করুন"
@@ -1801,7 +1710,10 @@ export default function VoterSearchDashboard({
 
                           <button
                             type="button"
-                            onClick={() => setPrintVoter(v)}
+                            onClick={() => {
+                              setPrintBatchVoters(null);
+                              setPrintVoter(v);
+                            }}
                             className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-white px-2 py-1.5 text-[11px] font-bold text-teal-800 hover:border-teal-400 hover:bg-teal-600 hover:text-white transition cursor-pointer"
                             title="Custom ও Share Mini Print"
                           >

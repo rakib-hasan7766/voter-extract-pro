@@ -398,12 +398,10 @@ export default function VoterSearchDashboard({
   const [isListening, setIsListening] = useState<boolean>(false);
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
 
-  // কার্ড নোট (localStorage-এ পার্সিস্ট)
   const [cardNotes, setCardNotes] = useState<Record<string, string>>({});
   const [editingNoteUid, setEditingNoteUid] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState<string>("");
 
-  // মাল্টিপল সিলেকশন
   const [selectedUids, setSelectedUids] = useState<string[]>([]);
   const [bulkFeedback, setBulkFeedback] = useState<string | null>(null);
 
@@ -861,36 +859,6 @@ export default function VoterSearchDashboard({
       preparedVoters
     );
   }, [selectedFamilyRoot, preparedVoters]);
-
-  const handleCopyFamily = () => {
-    if (!selectedFamilyRoot) return;
-    const allFamily = [
-      { voter: selectedFamilyRoot.voter, uid: selectedFamilyRoot.uid, relation: "নির্বাচিত ভোটার" },
-      ...activeFamilyRelations.map((r, idx) => ({
-        voter: r.voter,
-        uid: r.voter._uid || `fam-${idx}`,
-        relation: r.relation,
-      })),
-    ];
-    const text = allFamily
-      .map((item) => `[${item.relation}]\n${formatVoterText(item.voter, item.uid)}`)
-      .join("\n====================\n");
-    navigator.clipboard.writeText(text);
-    showBulkNotice(`${allFamily.length} জনের পারিবারিক তথ্য কপি হয়েছে।`);
-  };
-
-  const handlePrintFamily = () => {
-    if (!selectedFamilyRoot) return;
-    const allFamily = [
-      { voter: selectedFamilyRoot.voter, uid: selectedFamilyRoot.uid, relation: "নির্বাচিত ভোটার" },
-      ...activeFamilyRelations.map((r, idx) => ({
-        voter: r.voter,
-        uid: r.voter._uid || `fam-${idx}`,
-        relation: r.relation,
-      })),
-    ];
-    printSlipListHtml(`${selectedFamilyRoot.voter.name} এর পরিবার`, allFamily);
-  };
 
   const allVisibleSelected =
     visibleResults.length > 0 &&
@@ -1368,12 +1336,13 @@ export default function VoterSearchDashboard({
                       </div>
                     )}
 
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-start gap-2 min-w-0">
+                    {/* ১ম সারি: সিলেক্ট + সিরিয়াল + অ্যাকশন বাটন */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={() => toggleSelectUid(uid)}
-                          className={`mt-1 p-1 rounded-lg border transition cursor-pointer shrink-0 ${
+                          className={`p-1 rounded-lg border transition cursor-pointer shrink-0 ${
                             isSelected
                               ? "bg-emerald-700 border-emerald-700 text-white"
                               : "bg-white border-emerald-300 text-emerald-700 hover:bg-emerald-50"
@@ -1388,7 +1357,7 @@ export default function VoterSearchDashboard({
                         </button>
 
                         <span
-                          className={`mt-0.5 inline-flex shrink-0 items-center justify-center rounded-xl px-2.5 py-1 text-xs font-extrabold tracking-wider shadow-xs ${
+                          className={`inline-flex shrink-0 items-center justify-center rounded-xl px-2.5 py-1 text-xs font-extrabold tracking-wider shadow-xs ${
                             voter.isStarred
                               ? "bg-amber-500 text-white"
                               : voter.isUncertain
@@ -1398,31 +1367,9 @@ export default function VoterSearchDashboard({
                         >
                           #{voter.serial}
                         </span>
-
-                        <div className="min-w-0">
-                          <h3
-                            className={`text-base sm:text-lg font-extrabold tracking-tight leading-snug text-slate-900 break-words transition-colors ${
-                              voter.isUncertain
-                                ? "group-hover:text-orange-800"
-                                : "group-hover:text-emerald-800"
-                            }`}
-                          >
-                            {voter.name}
-                          </h3>
-
-                          {rawQuery && isFuzzy && (
-                            <div className="mt-1">
-                              <span className="inline-flex items-center gap-1 rounded-md border border-teal-300 bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-800">
-                                <Sparkles className="h-2.5 w-2.5 text-teal-600" />
-                                কাছাকাছি মিল
-                              </span>
-                            </div>
-                          )}
-                        </div>
                       </div>
 
-                      {/* ডান পাশের নোট, স্টার, প্রিন্ট, কপি ও একক ডিলিট বাটন */}
-                      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 flex-wrap justify-end">
+                      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => {
@@ -1508,6 +1455,28 @@ export default function VoterSearchDashboard({
                       </div>
                     </div>
 
+                    {/* ২য় সারি: পুরো নাম আলাদা লাইনে */}
+                    <div className="mt-2.5">
+                      <h3
+                        className={`text-base sm:text-lg font-extrabold tracking-tight leading-snug text-slate-900 break-words transition-colors ${
+                          voter.isUncertain
+                            ? "group-hover:text-orange-800"
+                            : "group-hover:text-emerald-800"
+                        }`}
+                      >
+                        {voter.name}
+                      </h3>
+
+                      {rawQuery && isFuzzy && (
+                        <div className="mt-1">
+                          <span className="inline-flex items-center gap-1 rounded-md border border-teal-300 bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-800">
+                            <Sparkles className="h-2.5 w-2.5 text-teal-600" />
+                            কাছাকাছি মিল
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
                     {/* সিরিয়াল দেওয়া হয়েছে টগল বাটন */}
                     <div className="mt-2.5 pt-2 border-t border-emerald-200/60 flex items-center justify-between">
                       <button
@@ -1591,7 +1560,6 @@ export default function VoterSearchDashboard({
                       </p>
                     </div>
 
-                    {/* কার্ড নোট ডিসপ্লে / এডিটর */}
                     {editingNoteUid === uid ? (
                       <div className="rounded-xl border border-amber-300 bg-amber-50/70 p-2.5 space-y-2">
                         <input
@@ -1634,7 +1602,6 @@ export default function VoterSearchDashboard({
                       )
                     )}
 
-                    {/* পরিবারের সদস্যদের বাটন */}
                     {familyRelations.length > 0 && (
                       <div className="pt-1">
                         <button
@@ -1678,7 +1645,6 @@ export default function VoterSearchDashboard({
             })}
           </div>
 
-          {/* পেজিনেশন / "আরও দেখুন" বার */}
           {remainingCount > 0 && (
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
               <button
@@ -1708,7 +1674,6 @@ export default function VoterSearchDashboard({
         </>
       )}
 
-      {/* Custom ও Share Mini Print মোডাল */}
       {printVoter && (
         <MiniPrintModal
           voter={printVoter}
@@ -1741,31 +1706,13 @@ export default function VoterSearchDashboard({
                 </p>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleCopyFamily}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition cursor-pointer"
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                  <span>পরিবার কপি</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handlePrintFamily}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-300 hover:bg-amber-200 text-emerald-950 text-xs font-extrabold transition cursor-pointer"
-                >
-                  <Printer className="h-3.5 w-3.5" />
-                  <span>পরিবার প্রিন্ট</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedFamilyRootUid(null)}
-                  className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white transition cursor-pointer"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedFamilyRootUid(null)}
+                className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white transition cursor-pointer shrink-0"
+              >
+                <X className="h-5 w-5" />
+              </button>
             </div>
 
             <div className="p-4 sm:p-6 overflow-y-auto bg-gradient-to-b from-[#eef8f3] to-[#f8fcfa] space-y-2">
@@ -1818,21 +1765,16 @@ export default function VoterSearchDashboard({
                       key={keyStr}
                       className={`rounded-2xl border bg-white p-3.5 sm:p-4 transition ${styles}`}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                            <span className="px-2 py-0.5 rounded-md bg-slate-800 text-white text-[10px] font-bold">
-                              #{v.serial}
-                            </span>
-                            <span
-                              className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${badgeStyles}`}
-                            >
-                              {roleLabel}
-                            </span>
-                          </div>
-                          <h4 className="text-sm sm:text-base font-extrabold text-slate-900 break-words">
-                            {v.name}
-                          </h4>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="px-2 py-0.5 rounded-md bg-slate-800 text-white text-[10px] font-bold">
+                            #{v.serial}
+                          </span>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${badgeStyles}`}
+                          >
+                            {roleLabel}
+                          </span>
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
@@ -1885,6 +1827,10 @@ export default function VoterSearchDashboard({
                           </button>
                         </div>
                       </div>
+
+                      <h4 className="mt-2 text-sm sm:text-base font-extrabold text-slate-900 break-words">
+                        {v.name}
+                      </h4>
 
                       <div className="mt-2.5">
                         <button

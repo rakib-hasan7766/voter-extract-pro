@@ -1,9 +1,5 @@
 "use client";
 
-<<<<<<< HEAD
-import { useState, useEffect, useMemo } from "react";
-import { Sparkles, AlertCircle, FileText, Loader2 } from "lucide-react";
-=======
 import { useState, useEffect, useMemo, useRef } from "react";
 import {
   AlertCircle,
@@ -15,7 +11,6 @@ import {
   Megaphone,
   Sparkles,
 } from "lucide-react";
->>>>>>> 23d15ca7b4cd25c122e3c71b5aca7d8cbf2dfa17
 import Navbar from "@/components/Navbar";
 import UploadZone from "@/components/UploadZone";
 import VoterSearchDashboard from "@/components/VoterSearchDashboard";
@@ -102,7 +97,6 @@ export default function HomePage() {
   const [isLocked, setIsLocked] = useState<boolean>(false);
   const [showPinModal, setShowPinModal] = useState<boolean>(false);
 
-<<<<<<< HEAD
   // ইনঅ্যাক্টিভ থাকলে অটো-লক (পিন সেট থাকলে)
   useIdleAutoLock({
     enabled: Boolean(savedPin) && !isLocked,
@@ -110,11 +104,6 @@ export default function HomePage() {
     onLock: () => setIsLocked(true),
   });
 
-  // ডাটা কোয়ালিটি সামারি (ডুপ্লিকেট ও মিসিং ফিল্ড)
-  const qualityReport = useMemo(() => analyzeAreaDataQuality(voters), [voters]);
-
-  // ০. অফলাইন সাপোর্টের জন্য Service Worker রেজিস্টার করা
-=======
   const activeArea = useMemo(() => {
     return areas.find((a) => a.id === activeAreaId) || areas[0];
   }, [areas, activeAreaId]);
@@ -122,6 +111,9 @@ export default function HomePage() {
   const voters = activeArea?.voters || [];
   const loadedFiles = activeArea?.loadedFiles || [];
   const rawText = activeArea?.rawText || "";
+
+  // ডাটা কোয়ালিটি সামারি (ডুপ্লিকেট ও মিসিং ফিল্ড)
+  const qualityReport = useMemo(() => analyzeAreaDataQuality(voters), [voters]);
 
   const scheduleCloudPush = (area: AreaWorkspace, immediate = false) => {
     queuedCloudAreaRef.current = area;
@@ -280,7 +272,7 @@ export default function HomePage() {
     };
   }, []);
 
->>>>>>> 23d15ca7b4cd25c122e3c71b5aca7d8cbf2dfa17
+  // ০. অফলাইন সাপোর্টের জন্য Service Worker রেজিস্টার করা
   useEffect(() => {
     if (typeof window !== "undefined" && "serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch((err) => {
@@ -651,7 +643,8 @@ export default function HomePage() {
   }
 
   const shouldShowSearchDashboard =
-    !showUploadBox && (voters.length > 0 || loadedFiles.length > 0 || areas.length > 1 || !isAdmin);
+    !showUploadBox &&
+    (voters.length > 0 || loadedFiles.length > 0 || areas.length > 1 || !isAdmin);
 
   return (
     <div className="min-h-screen flex flex-col bg-gradient-to-br from-[#dff0e7] via-[#eaf5ef] to-[#d9ece3] text-slate-900 relative overflow-x-hidden selection:bg-emerald-700 selection:text-white">
@@ -835,35 +828,20 @@ export default function HomePage() {
               </div>
             )}
 
-<<<<<<< HEAD
-            {(voters.length > 0 || loadedFiles.length > 0) && (
-              <>
-                {(qualityReport.duplicates.length > 0 ||
-                  qualityReport.missingNameOrNo.length > 0) && (
-                  <div className="max-w-6xl mx-auto mt-5 mb-1 px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 text-xs font-semibold flex flex-wrap items-center gap-3">
-                    <span>ডাটা কোয়ালিটি:</span>
-                    {qualityReport.duplicates.length > 0 && (
-                      <span>ডুপ্লিকেট ভোটার নং: {qualityReport.duplicates.length} গ্রুপ</span>
-                    )}
-                    {qualityReport.missingNameOrNo.length > 0 && (
-                      <span>নাম/নং অসম্পূর্ণ: {qualityReport.missingNameOrNo.length} জন</span>
-                    )}
-                  </div>
-                )}
+            {(voters.length > 0 || loadedFiles.length > 0) &&
+              (qualityReport.duplicates.length > 0 ||
+                qualityReport.missingNameOrNo.length > 0) && (
+                <div className="max-w-6xl mx-auto mt-5 mb-1 px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 text-xs font-semibold flex flex-wrap items-center gap-3">
+                  <span>ডাটা কোয়ালিটি:</span>
+                  {qualityReport.duplicates.length > 0 && (
+                    <span>ডুপ্লিকেট ভোটার নং: {qualityReport.duplicates.length} গ্রুপ</span>
+                  )}
+                  {qualityReport.missingNameOrNo.length > 0 && (
+                    <span>নাম/নং অসম্পূর্ণ: {qualityReport.missingNameOrNo.length} জন</span>
+                  )}
+                </div>
+              )}
 
-                <VoterSearchDashboard
-                  voters={voters}
-                  loadedFiles={loadedFiles}
-                  status={status}
-                  activeFileLabel={activeFileLabel}
-                  onAddMoreFiles={(files) => handleFilesProcess(files, true)}
-                  onRemoveFile={handleRemoveFile}
-                  onRemoveVoter={handleRemoveVoter}
-                  onToggleStar={handleToggleStar}
-                  onClear={handleClearAll}
-                />
-              </>
-=======
             {shouldShowSearchDashboard ? (
               <VoterSearchDashboard
                 voters={voters}
@@ -907,7 +885,6 @@ export default function HomePage() {
                   fileName={activeFileLabel}
                 />
               </div>
->>>>>>> 23d15ca7b4cd25c122e3c71b5aca7d8cbf2dfa17
             )}
 
             {rawText && voters.length === 0 && (

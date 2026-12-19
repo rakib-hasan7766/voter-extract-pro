@@ -17,6 +17,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import AuditAnalyticsPanel from "@/components/AuditAnalyticsPanel";
 import ViewerPreviewNotice from "@/components/ViewerPreviewNotice";
+import PendingUsersPanel from "@/components/PendingUsersPanel";
 import { loadVoterSession } from "@/lib/voterStorage";
 
 const ADMIN_PIN = (process.env.NEXT_PUBLIC_ADMIN_PIN || "2026").trim();
@@ -134,7 +135,6 @@ export default function AdminAuditPage() {
 
   return (
     <div className="min-h-screen bg-[radial-gradient(circle_at_top_left,#d5efe3_0%,#edf7f2_45%,#dceee5_100%)] text-slate-900">
-      {/* প্রফেশনাল টপ বার */}
       <header className="sticky top-0 z-30 border-b border-emerald-950/10 bg-white/85 backdrop-blur-xl">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -161,7 +161,7 @@ export default function AdminAuditPage() {
                 </span>
               </div>
               <p className="text-[11px] text-slate-600 truncate">
-                {profile?.email || "শেয়ার্ড সেশন মোড • বনবেটি, শাহজাহানপুর, বগুড়া"}
+                {profile?.email || "শেয়ার্ড সেশন মোড • বনবেটি, শাহজাহানপুর, বগুড়া"}
               </p>
             </div>
           </div>
@@ -195,7 +195,7 @@ export default function AdminAuditPage() {
                 অ্যাডমিন অ্যানালিটিক্স ও অডিট লগে প্রবেশ করুন
               </h2>
               <p className="text-xs sm:text-sm text-emerald-100/90 mt-1 max-w-2xl">
-                Supabase অ্যাডমিন অ্যাকাউন্ট দিয়ে লগইন করুন অথবা ১০ মিনিটের কুইক অ্যাডমিন পিন ব্যবহার করুন।
+                Supabase অ্যাডমিন অ্যাকাউন্ট দিয়ে লগইন করুন অথবা ১০ মিনিটের কুইক অ্যাডমিন পিন ব্যবহার করুন।
               </p>
             </div>
 
@@ -209,7 +209,7 @@ export default function AdminAuditPage() {
                   <span>Supabase Auth</span>
                 </div>
                 <h3 className="text-lg font-extrabold text-slate-900">
-                  অ্যাকাউন্ট দিয়ে লগইন
+                  অ্যাকাউন্ট দিয়ে লগইন
                 </h3>
                 <input
                   type="email"
@@ -224,7 +224,7 @@ export default function AdminAuditPage() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="পাসওয়ার্ড"
+                  placeholder="পাসওয়ার্ড"
                   className="w-full rounded-2xl border border-slate-200 bg-slate-50/60 px-4 py-3 text-sm focus:bg-white focus:border-emerald-600 focus:outline-none"
                 />
                 <button
@@ -246,7 +246,7 @@ export default function AdminAuditPage() {
                     <span>Quick Admin PIN</span>
                   </div>
                   <h3 className="text-lg font-extrabold text-slate-900">
-                    অ্যাডমিন পিন দিয়ে খুলুন
+                    অ্যাডমিন পিন দিয়ে খুলুন
                   </h3>
                   <p className="text-xs text-slate-600 leading-relaxed">
                     সঠিক পিন দিলে ১০ মিনিটের জন্য লাইভ অডিট ও অ্যানালিটিক্স প্যানেল আনলক হবে।
@@ -277,7 +277,6 @@ export default function AdminAuditPage() {
           </div>
         ) : (
           <>
-            {/* KPI সামারি গ্রিড */}
             <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
               <div className="rounded-2xl border border-emerald-200/80 bg-white/95 p-4 shadow-xs">
                 <div className="flex items-center justify-between text-xs font-bold text-slate-500">
@@ -320,7 +319,6 @@ export default function AdminAuditPage() {
               </div>
             </section>
 
-            {/* ভিউয়ার হলে শুধু প্রিভিউ নোটিস, অ্যাডমিন হলে পূর্ণ অডিট প্যানেল */}
             {isViewer ? (
               <div className="space-y-4">
                 {viewerSummaries.length > 0 && (
@@ -336,10 +334,13 @@ export default function AdminAuditPage() {
                 </div>
               </div>
             ) : (
-              <AuditAnalyticsPanel
-                areaNamesById={areaNamesById}
-                isAdmin={hasAdminAccess}
-              />
+              <>
+                {hasAdminAccess && <PendingUsersPanel />}
+                <AuditAnalyticsPanel
+                  areaNamesById={areaNamesById}
+                  isAdmin={hasAdminAccess}
+                />
+              </>
             )}
           </>
         )}

@@ -26,6 +26,7 @@ import {
   subscribeToAreaChanges,
   deleteAreaFromCloud,
 } from "@/lib/voterStorage";
+import { getRolePermissions } from "@/lib/rbac";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { supabase } from "@/lib/supabaseClient";
 
@@ -87,6 +88,10 @@ export default function HomePage() {
   const [deletePinError, setDeletePinError] = useState<string | null>(null);
   const pendingDeleteActionRef = useRef<(() => void) | null>(null);
 
+  const permissions = useMemo(
+    () => getRolePermissions(profile?.role),
+    [profile?.role]
+  );
   const isAdmin = profile?.role === "admin";
   const isViewer = profile?.role === "viewer";
 
@@ -394,6 +399,10 @@ export default function HomePage() {
   };
 
   const handleAddArea = () => {
+    if (!permissions.canUploadAndCreateArea) {
+      setError("আপনার রোলে নতুন এলাকা তৈরি করার অনুমতি নেই।");
+      return;
+    }
     const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const newArea = createDefaultArea(areasRef.current.length + 1, suffix);
     setAreas((prev) => [...prev, newArea]);
@@ -403,6 +412,10 @@ export default function HomePage() {
   };
 
   const handleRenameArea = (areaId: string, newName: string) => {
+    if (!permissions.canRenameArea) {
+      setError("আপনার রোলে এলাকার নাম বদলানোর অনুমতি নেই।");
+      return;
+    }
     const trimmed = newName.trim();
     if (!trimmed) return;
     const next = areasRef.current.map((a) =>
@@ -414,6 +427,10 @@ export default function HomePage() {
   };
 
   const handleDeleteArea = (areaId: string) => {
+    if (!permissions.canDelete) {
+      setError("এলাকা ডিলিট করার অনুমতি শুধুমাত্র অ্যাডমিনের।");
+      return;
+    }
     const targetArea = areasRef.current.find((a) => a.id === areaId);
     requestAdminDelete(`"${targetArea?.name || "এলাকা"}" ডিলিট করুন`, () => {
       void deleteAreaFromCloud(areaId);
@@ -434,6 +451,11 @@ export default function HomePage() {
   };
 
   const processFilesInternal = async (files: File[], append = false) => {
+    if (!permissions.canUploadAndCreateArea) {
+      setError("আপনার রোলে ফাইল আপলোড করার অনুমতি নেই।");
+      return;
+    }
+
     const validFiles = files.filter((f) => {
       const name = f.name.toLowerCase();
       return (
@@ -539,6 +561,10 @@ export default function HomePage() {
   };
 
   const handleRemoveFile = (fileNameToRemove: string) => {
+    if (!permissions.canDelete) {
+      setError("ফাইল ডিলিট করার অনুমতি শুধুমাত্র অ্যাডমিনের।");
+      return;
+    }
     requestAdminDelete(`"${fileNameToRemove}" ফাইলটি মুছুন`, () => {
       updateActiveArea((area) => {
         const remainingFiles = area.loadedFiles.filter((f) => f !== fileNameToRemove);
@@ -557,6 +583,10 @@ export default function HomePage() {
   };
 
   const handleRemoveVoter = (uid: string) => {
+    if (!permissions.canDelete) {
+      setError("ভোটার কার্ড ডিলিট করার অনুমতি শুধুমাত্র অ্যাডমিনের।");
+      return;
+    }
     requestAdminDelete("এই ভোটার কার্ডটি ডিলিট করুন", () => {
       updateActiveArea((area) => {
         const nextArea: AreaWorkspace = {
@@ -570,6 +600,7 @@ export default function HomePage() {
   };
 
   const handleToggleStar = (uid: string) => {
+    if (!permissions.canInteractCards) return;
     const targetAreaId = activeAreaIdRef.current;
     let areaToSync: AreaWorkspace | null = null;
 
@@ -590,6 +621,7 @@ export default function HomePage() {
   };
 
   const handleToggleSerialGiven = (uid: string) => {
+    if (!permissions.canInteractCards) return;
     const targetAreaId = activeAreaIdRef.current;
     let areaToSync: AreaWorkspace | null = null;
 
@@ -610,6 +642,10 @@ export default function HomePage() {
   };
 
   const handleClearCurrentArea = () => {
+    if (!permissions.canDelete) {
+      setError("সব ডেটা মুছার অনুমতি শুধুমাত্র অ্যাডমিনের।");
+      return;
+    }
     requestAdminDelete(`"${activeArea?.name || "এই এলাকা"}"-এর সব ডেটা মুছুন`, () => {
       updateActiveArea((area) => {
         const cleared: AreaWorkspace = {
@@ -771,7 +807,7 @@ export default function HomePage() {
                 areas={visibleAreas}
                 activeAreaId={activeArea.id}
                 isViewer={isViewer}
-                viewerPreviewLimit={VIEWER_PREVIEW_LIMIT}
+                viewerPreviewLimit={permissions.maxResultsPerArea ?? VIEWER_PREVIEW_LIMIT}
                 onSelectArea={(id) => {
                   setActiveAreaId(id);
                   setError(null);

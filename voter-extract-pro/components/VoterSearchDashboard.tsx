@@ -46,6 +46,10 @@ interface VoterSearchDashboardProps {
   activeAreaId?: string;
   isViewer?: boolean;
   viewerPreviewLimit?: number;
+  canInteractCards?: boolean;
+  canUploadAndCreateArea?: boolean;
+  canRenameArea?: boolean;
+  canDelete?: boolean;
   onSelectArea?: (id: string) => void;
   onAddArea?: () => void;
   onRenameArea?: (id: string, newName: string) => void;
@@ -375,6 +379,10 @@ export default function VoterSearchDashboard({
   activeAreaId,
   isViewer = false,
   viewerPreviewLimit = DEFAULT_VIEWER_LIMIT,
+  canInteractCards = true,
+  canUploadAndCreateArea,
+  canRenameArea,
+  canDelete,
   onSelectArea,
   onAddArea,
   onRenameArea,
@@ -386,6 +394,10 @@ export default function VoterSearchDashboard({
   onToggleSerialGiven,
   onClear,
 }: VoterSearchDashboardProps) {
+  const allowUploadAndArea = canUploadAndCreateArea ?? !isViewer;
+  const allowRenameArea = canRenameArea ?? !isViewer;
+  const allowDelete = canDelete ?? !isViewer;
+
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [searchBy, setSearchBy] = useState<
@@ -676,7 +688,6 @@ export default function VoterSearchDashboard({
     return results;
   }, [voters, activeSearchBy, rawQuery, normQuery]);
 
-  // ভিউয়ার রোলে প্রতি এলাকায় সর্বোচ্চ ৫টি সার্চ/লিস্ট রেজাল্ট
   const effectiveResults = isViewer
     ? matchedResults.slice(0, viewerPreviewLimit)
     : matchedResults;
@@ -754,6 +765,7 @@ export default function VoterSearchDashboard({
   };
 
   const handleBulkSerialGiven = () => {
+    if (!canInteractCards) return;
     selectedVotersWithUid.forEach((item) => {
       if (!item.voter.isSerialGiven) {
         onToggleSerialGiven(item.uid);
@@ -763,6 +775,7 @@ export default function VoterSearchDashboard({
   };
 
   const handleBulkStar = () => {
+    if (!canInteractCards) return;
     selectedVotersWithUid.forEach((item) => {
       if (!item.voter.isStarred) {
         onToggleStar(item.uid);
@@ -820,13 +833,15 @@ export default function VoterSearchDashboard({
               <span className="text-[11px] font-bold text-emerald-200">
                 এলাকা / লিস্টসমূহ (শুধু নির্বাচিত এলাকা থেকেই সার্চ হবে):
               </span>
-              <button
-                type="button"
-                onClick={onAddArea}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-teal-500/25 hover:bg-teal-500/40 border border-teal-300/40 text-teal-100 text-[11px] font-bold transition cursor-pointer"
-              >
-                <span>+ নতুন এলাকা</span>
-              </button>
+              {allowUploadAndArea && (
+                <button
+                  type="button"
+                  onClick={onAddArea}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-teal-500/25 hover:bg-teal-500/40 border border-teal-300/40 text-teal-100 text-[11px] font-bold transition cursor-pointer"
+                >
+                  <span>+ নতুন এলাকা</span>
+                </button>
+              )}
             </div>
 
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
@@ -858,7 +873,7 @@ export default function VoterSearchDashboard({
                       </span>
                     </button>
 
-                    {onRenameArea && (
+                    {onRenameArea && allowRenameArea && (
                       <button
                         type="button"
                         onClick={() => {
@@ -872,7 +887,7 @@ export default function VoterSearchDashboard({
                       </button>
                     )}
 
-                    {areas.length > 1 && onDeleteArea && (
+                    {areas.length > 1 && onDeleteArea && allowDelete && (
                       <button
                         type="button"
                         onClick={() => onDeleteArea(area.id)}
@@ -927,28 +942,32 @@ export default function VoterSearchDashboard({
               }}
             />
 
-            <button
-              disabled={isBusy}
-              onClick={() => addMoreInputRef.current?.click()}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-xl text-xs font-bold text-emerald-950 bg-amber-300 hover:bg-amber-200 shadow-sm disabled:opacity-50 transition cursor-pointer"
-            >
-              {isBusy ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <FilePlus2 className="h-3.5 w-3.5" />
-              )}
-              <span>আরও ফাইল যোগ</span>
-            </button>
+            {allowUploadAndArea && (
+              <button
+                disabled={isBusy}
+                onClick={() => addMoreInputRef.current?.click()}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-xl text-xs font-bold text-emerald-950 bg-amber-300 hover:bg-amber-200 shadow-sm disabled:opacity-50 transition cursor-pointer"
+              >
+                {isBusy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <FilePlus2 className="h-3.5 w-3.5" />
+                )}
+                <span>আরও ফাইল যোগ</span>
+              </button>
+            )}
 
-            <button
-              disabled={isBusy}
-              onClick={onClear}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold text-rose-100 bg-rose-500/25 hover:bg-rose-500/40 border border-rose-300/30 disabled:opacity-50 transition cursor-pointer"
-              title="এই এলাকার সব ফাইল ও ভোটার মুছুন"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>সব মুছুন</span>
-            </button>
+            {allowDelete && (
+              <button
+                disabled={isBusy}
+                onClick={onClear}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold text-rose-100 bg-rose-500/25 hover:bg-rose-500/40 border border-rose-300/30 disabled:opacity-50 transition cursor-pointer"
+                title="এই এলাকার সব ফাইল ও ভোটার মুছুন"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>সব মুছুন</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -969,14 +988,16 @@ export default function VoterSearchDashboard({
                     <FileText className="h-3 w-3 text-amber-300 shrink-0" />
                     <span className="truncate max-w-[160px] sm:max-w-[220px]">{fname}</span>
                     <span className="text-[10px] text-emerald-300/90">({countInFile})</span>
-                    <button
-                      disabled={isBusy}
-                      onClick={() => onRemoveFile(fname)}
-                      title={`"${fname}" ফাইলটি মুছুন`}
-                      className="ml-0.5 p-0.5 rounded-lg bg-rose-500/25 hover:bg-rose-500 text-rose-200 hover:text-white transition cursor-pointer disabled:opacity-40"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
+                    {allowDelete && (
+                      <button
+                        disabled={isBusy}
+                        onClick={() => onRemoveFile(fname)}
+                        title={`"${fname}" ফাইলটি মুছুন`}
+                        className="ml-0.5 p-0.5 rounded-lg bg-rose-500/25 hover:bg-rose-500 text-rose-200 hover:text-white transition cursor-pointer disabled:opacity-40"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
                   </span>
                 );
               })}
@@ -1181,20 +1202,24 @@ export default function VoterSearchDashboard({
             ✓ {selectedUids.length} জন সিলেক্ট করা হয়েছে
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={handleBulkSerialGiven}
-              className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold transition cursor-pointer"
-            >
-              ✓ সিরিয়াল মার্ক
-            </button>
-            <button
-              type="button"
-              onClick={handleBulkStar}
-              className="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition cursor-pointer"
-            >
-              ★ স্টার
-            </button>
+            {canInteractCards && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleBulkSerialGiven}
+                  className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold transition cursor-pointer"
+                >
+                  ✓ সিরিয়াল মার্ক
+                </button>
+                <button
+                  type="button"
+                  onClick={handleBulkStar}
+                  className="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition cursor-pointer"
+                >
+                  ★ স্টার
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={handleBulkCopy}
@@ -1357,26 +1382,28 @@ export default function VoterSearchDashboard({
                           <StickyNote className="h-3.5 w-3.5" />
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() => onToggleStar(uid)}
-                          className={`inline-flex items-center justify-center rounded-xl border p-1.5 shadow-2xs transition-colors duration-150 active:scale-95 cursor-pointer ${
-                            voter.isStarred
-                              ? "border-amber-400 bg-amber-400 text-white"
-                              : "border-amber-200 bg-white text-amber-500 hover:border-amber-400 hover:bg-amber-50"
-                          }`}
-                          title={
-                            voter.isStarred
-                              ? "গুরুত্বপূর্ণ তালিকা থেকে সরান"
-                              : "গুরুত্বপূর্ণ তালিকায় সেভ করুন"
-                          }
-                        >
-                          <Star
-                            className={`h-3.5 w-3.5 ${
-                              voter.isStarred ? "fill-white text-white" : ""
+                        {canInteractCards && (
+                          <button
+                            type="button"
+                            onClick={() => onToggleStar(uid)}
+                            className={`inline-flex items-center justify-center rounded-xl border p-1.5 shadow-2xs transition-colors duration-150 active:scale-95 cursor-pointer ${
+                              voter.isStarred
+                                ? "border-amber-400 bg-amber-400 text-white"
+                                : "border-amber-200 bg-white text-amber-500 hover:border-amber-400 hover:bg-amber-50"
                             }`}
-                          />
-                        </button>
+                            title={
+                              voter.isStarred
+                                ? "গুরুত্বপূর্ণ তালিকা থেকে সরান"
+                                : "গুরুত্বপূর্ণ তালিকায় সেভ করুন"
+                            }
+                          >
+                            <Star
+                              className={`h-3.5 w-3.5 ${
+                                voter.isStarred ? "fill-white text-white" : ""
+                              }`}
+                            />
+                          </button>
+                        )}
 
                         <button
                           type="button"
@@ -1414,14 +1441,16 @@ export default function VoterSearchDashboard({
                           )}
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() => onRemoveVoter(uid)}
-                          className="inline-flex items-center justify-center rounded-xl border border-rose-200 bg-white p-1.5 text-rose-600 hover:border-rose-500 hover:bg-rose-600 hover:text-white shadow-2xs transition-colors duration-150 active:scale-95 cursor-pointer"
-                          title="এই কার্ডটি মুছুন"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        {allowDelete && (
+                          <button
+                            type="button"
+                            onClick={() => onRemoveVoter(uid)}
+                            className="inline-flex items-center justify-center rounded-xl border border-rose-200 bg-white p-1.5 text-rose-600 hover:border-rose-500 hover:bg-rose-600 hover:text-white shadow-2xs transition-colors duration-150 active:scale-95 cursor-pointer"
+                            title="এই কার্ডটি মুছুন"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -1448,28 +1477,30 @@ export default function VoterSearchDashboard({
                     </div>
 
                     {/* সিরিয়াল দেওয়া হয়েছে টগল বাটন */}
-                    <div className="mt-2.5 pt-2 border-t border-emerald-200/60 flex items-center justify-between">
-                      <button
-                        type="button"
-                        onClick={() => onToggleSerialGiven(uid)}
-                        className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors duration-150 active:scale-98 cursor-pointer ${
-                          voter.isSerialGiven
-                            ? "border-emerald-600 bg-emerald-600 text-white shadow-xs"
-                            : "border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50"
-                        }`}
-                      >
-                        <CheckCircle2
-                          className={`h-3.5 w-3.5 ${
-                            voter.isSerialGiven ? "text-white" : "text-emerald-600"
+                    {canInteractCards && (
+                      <div className="mt-2.5 pt-2 border-t border-emerald-200/60 flex items-center justify-between">
+                        <button
+                          type="button"
+                          onClick={() => onToggleSerialGiven(uid)}
+                          className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors duration-150 active:scale-98 cursor-pointer ${
+                            voter.isSerialGiven
+                              ? "border-emerald-600 bg-emerald-600 text-white shadow-xs"
+                              : "border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50"
                           }`}
-                        />
-                        <span>
-                          {voter.isSerialGiven
-                            ? "✓ সিরিয়াল দেওয়া হয়েছে"
-                            : "সিরিয়াল দেওয়া হয়েছে মার্ক করুন"}
-                        </span>
-                      </button>
-                    </div>
+                        >
+                          <CheckCircle2
+                            className={`h-3.5 w-3.5 ${
+                              voter.isSerialGiven ? "text-white" : "text-emerald-600"
+                            }`}
+                          />
+                          <span>
+                            {voter.isSerialGiven
+                              ? "✓ সিরিয়াল দেওয়া হয়েছে"
+                              : "সিরিয়াল দেওয়া হয়েছে মার্ক করুন"}
+                          </span>
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {/* কার্ডের বডি অংশ */}
@@ -1780,26 +1811,28 @@ export default function VoterSearchDashboard({
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => onToggleStar(nodeUid)}
-                            className={`inline-flex items-center justify-center rounded-lg border p-1.5 transition cursor-pointer ${
-                              v.isStarred
-                                ? "border-amber-400 bg-amber-400 text-white"
-                                : "border-amber-200 bg-white text-amber-500 hover:border-amber-400 hover:bg-amber-50"
-                            }`}
-                            title={
-                              v.isStarred
-                                ? "গুরুত্বপূর্ণ তালিকা থেকে সরান"
-                                : "গুরুত্বপূর্ণ তালিকায় সেভ করুন"
-                            }
-                          >
-                            <Star
-                              className={`h-3 w-3 ${
-                                v.isStarred ? "fill-white text-white" : ""
+                          {canInteractCards && (
+                            <button
+                              type="button"
+                              onClick={() => onToggleStar(nodeUid)}
+                              className={`inline-flex items-center justify-center rounded-lg border p-1.5 transition cursor-pointer ${
+                                v.isStarred
+                                  ? "border-amber-400 bg-amber-400 text-white"
+                                  : "border-amber-200 bg-white text-amber-500 hover:border-amber-400 hover:bg-amber-50"
                               }`}
-                            />
-                          </button>
+                              title={
+                                v.isStarred
+                                  ? "গুরুত্বপূর্ণ তালিকা থেকে সরান"
+                                  : "গুরুত্বপূর্ণ তালিকায় সেভ করুন"
+                              }
+                            >
+                              <Star
+                                className={`h-3 w-3 ${
+                                  v.isStarred ? "fill-white text-white" : ""
+                                }`}
+                              />
+                            </button>
+                          )}
 
                           <button
                             type="button"
@@ -1837,28 +1870,30 @@ export default function VoterSearchDashboard({
                         {v.name}
                       </h4>
 
-                      <div className="mt-2.5">
-                        <button
-                          type="button"
-                          onClick={() => onToggleSerialGiven(nodeUid)}
-                          className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
-                            v.isSerialGiven
-                              ? "border-emerald-600 bg-emerald-600 text-white shadow-2xs"
-                              : "border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50"
-                          }`}
-                        >
-                          <CheckCircle2
-                            className={`h-3.5 w-3.5 ${
-                              v.isSerialGiven ? "text-white" : "text-emerald-600"
+                      {canInteractCards && (
+                        <div className="mt-2.5">
+                          <button
+                            type="button"
+                            onClick={() => onToggleSerialGiven(nodeUid)}
+                            className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                              v.isSerialGiven
+                                ? "border-emerald-600 bg-emerald-600 text-white shadow-2xs"
+                                : "border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50"
                             }`}
-                          />
-                          <span>
-                            {v.isSerialGiven
-                              ? "✓ সিরিয়াল দেওয়া হয়েছে"
-                              : "সিরিয়াল দেওয়া হয়েছে মার্ক করুন"}
-                          </span>
-                        </button>
-                      </div>
+                          >
+                            <CheckCircle2
+                              className={`h-3.5 w-3.5 ${
+                                v.isSerialGiven ? "text-white" : "text-emerald-600"
+                              }`}
+                            />
+                            <span>
+                              {v.isSerialGiven
+                                ? "✓ সিরিয়াল দেওয়া হয়েছে"
+                                : "সিরিয়াল দেওয়া হয়েছে মার্ক করুন"}
+                            </span>
+                          </button>
+                        </div>
+                      )}
 
                       <div className="mt-2.5 grid grid-cols-1 2xl:grid-cols-2 gap-1.5">
                         <div className="rounded-xl border border-slate-200/90 bg-[#f7faf8] px-2.5 py-1.5">
